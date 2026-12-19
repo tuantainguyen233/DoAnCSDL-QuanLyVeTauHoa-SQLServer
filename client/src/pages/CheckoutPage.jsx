@@ -1,0 +1,254 @@
+import { useCallback, useState } from 'react';
+import {
+  Alert,
+  Button,
+  Card,
+  Col,
+  Descriptions,
+  Divider,
+  Empty,
+  Input,
+  Radio,
+  Result,
+  Row,
+  Space,
+  Table,
+  Tag,
+  Typography,
+  message
+} from 'antd';
+import { CheckCircleOutlined, QrcodeOutlined, WalletOutlined } from '@ant-design/icons';
+import { useNavigate } from 'react-router-dom';
+import CountdownTimer from '../components/CountdownTimer';
+import { apiService } from '../services/api';
+import { formatVnd } from '../utils/format';
+
+const { Title, Text } = Typography;
+
+export default function CheckoutPage({ activeHold, currentUser, onPaymentSuccess }) {
+  const navigate = useNavigate();
+  const [expired, setExpired] = useState(false);
+  const [paymentMethod, setPaymentMethod] = useState(currentUser?.vai_tro === 'A03' ? 'TIEN_MAT' : 'VIETQR');
+  const [requestKey] = useState(() => `req-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
+  const [passengerEdits, setPassengerEdits] = useState({});
+  const [paying, setPaying] = useState(false);
+  const [paidResult, setPaidResult] = useState(null);
+
+  const handleExpire = useCallback(() => {
+    setExpired(true);
+  }, []);
+
+  if (!activeHold && !paidResult) {
+    return (
+      <Card>
+        <Empty description="Chưa có đơn giữ chỗ nào đang chờ thanh toán">
+          <Button type="primary" onClick={() => navigate('/')}>
+            Quay lại Tìm chuyến &amp; Chọn ghế
+          </Button>
+        </Empty>
+      </Card>
+    );
+  }
+
+  if (paidResult) {
+    return (
+      <Card>
+        <Result
+          status="success"
+          title="Thanh toán thành công & Đã xuất vé điện tử!"
+          subTitle={`Mã đơn: ${paidResult.order.ma_don} | Tổng tiền: ${formatVnd(paidResult.order.tong_tien)} | request_key: ${paidResult.order.request_key}`}
+          extra={[
+            <Button type="primary" key="tickets" onClick={() => navigate('/my-tickets')}>
+              Xem Vé của tôi
+            </Button>,
+            <Button key="home" onClick={() => navigate('/')}>
+              Đặt chuyến khác
+            </Button>
+          ]}
+        />
+      </Card>
+    );
+  }
+
+  const { order, tickets } = activeHold;
+
+  const handlePay = async (overrideRequestKey) => {
+    setPaying(true);
+    try {
+      const items_passenger_info = tickets.map((t) => ({
+        ticket_id: t.id,
+        ho_ten_hk: passengerEdits[t.id]?.ho_ten_hk || `Hành khách ${t.so_cho}`,
+        so_giay_to: passengerEdits[t.id]?.so_giay_to || '001204009999'
+      }));
+      const res = await apiService.confirmPayment({
+        don_dat_ve_id: order.id,
+        phuong_thuc: paymentMethod,
+        request_key: overrideRequestKey || requestKey,
+        ca_ban_ve_id: currentUser?.vai_tro === 'A03' ? 1 : null,
+        items_passenger_info
+      });
+      if (!res.success) {
+        message.error(`${res.error_code}: ${res.message}`);
+        return;
+      }
+      message.success(res.message);
+      setPaidResult(res.data);
+      onPaymentSuccess();
+    } finally {
+      setPaying(false);
+    }
+  };
+
+  const columns = [
+    { title: 'Mã vé', dataIndex: 'ma_ve', key: 'ma_ve' },
+    { title: 'Toa / Chỗ', key: 'seat', render: (_, r) => `${r.ten_toa} – ${r.so_cho}` },
+    { title: 'Đối tượng', dataIndex: 'ten_doi_tuong', key: 'ten_doi_tuong' },
+    {
+      title: 'Họ tên hành khách',
+      key: 'hk',
+      render: (_, r) => (
+        <Input
+          size="small"
+          placeholder="Nhập họ tên hành khách"
+          value={passengerEdits[r.id]?.ho_ten_hk ?? ''}
+          onChange={(e) =>
+            setPassengerEdits((prev) => ({
+              ...prev,
+              [r.id]: { ...prev[r.id], ho_ten_hk: e.target.value }
+            }))
+          }
+        />
+      )
+    },
+    {
+      title: 'CCCD / Ngày sinh',
+      key: 'doc',
+      render: (_, r) => (
+        <Input
+          size="small"
+          placeholder={r.doi_tuong_id === 5 ? 'YYYY-MM-DD' : 'Số CCCD'}
+          value={passengerEdits[r.id]?.so_giay_to ?? ''}
+          onChange={(e) =>
+            setPassengerEdits((prev) => ({
+              ...prev,
+              [r.id]: { ...prev[r.id], so_giay_to: e.target.value }
+            }))
+          }
+        />
+      )
+    },
+    {
+      title: 'Giá vé',
+      dataIndex: 'gia_ve',
+      key: 'gia_ve',
+      align: 'right',
+      render: (v) => <Text strong>{formatVnd(v)}</Text>
+    }
+  ];
+
+  return (
+    <div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, flexWrap: 'wrap', gap: 12 }}>
+        <Title level={4} style={{ margin: 0 }}>
+          2. Giỏ vé giữ chỗ &amp; Thanh toán
+        </Title>
+        <CountdownTimer expiresAt={order.het_han_luc} onExpire={handleExpire} />
+      </div>
+
+      {expired && (
+        <Alert
+          type="error"
+          showIcon
+          style={{ marginBottom: 16 }}
+          message="Đã hết thời hạn giữ chỗ 10 phút (T06)"
+          description="Nút thanh toán đã bị vô hiệu hóa trên giao diện. Nếu vẫn gửi request xuống SQL Server, sp_xac_nhan_thanh_toan sẽ trả về ERR_HET_HAN_TTL và ROLLBACK."
+        />
+      )}
+
+      <Row gutter={[16, 16]}>
+        <Col xs={24} lg={16}>
+          <Card title={`Chi tiết đơn ${order.ma_don}`}>
+            <Descriptions size="small" column={2} style={{ marginBottom: 16 }}>
+              <Descriptions.Item label="Người đặt">{order.ho_ten_nguoi_dat}</Descriptions.Item>
+              <Descriptions.Item label="SĐT liên hệ">{order.sdt_lien_he}</Descriptions.Item>
+              <Descriptions.Item label="Kênh bán">
+                <Tag color="blue">{order.kenh_ban}</Tag>
+              </Descriptions.Item>
+              <Descriptions.Item label="Idempotency Key">
+                <Text code>{requestKey}</Text>
+              </Descriptions.Item>
+            </Descriptions>
+            <Table rowKey="id" size="small" pagination={false} dataSource={tickets} columns={columns} />
+          </Card>
+        </Col>
+
+        <Col xs={24} lg={8}>
+          <Card title="Phương thức thanh toán">
+            <Radio.Group
+              value={paymentMethod}
+              onChange={(e) => setPaymentMethod(e.target.value)}
+              style={{ display: 'flex', flexDirection: 'column', gap: 10 }}
+            >
+              <Radio value="VIETQR">
+                <Space>
+                  <QrcodeOutlined /> Thanh toán VietQR (Mô phỏng)
+                </Space>
+              </Radio>
+              <Radio value="TIEN_MAT">
+                <Space>
+                  <WalletOutlined /> Tiền mặt tại quầy ga (A03)
+                </Space>
+              </Radio>
+            </Radio.Group>
+
+            {paymentMethod === 'VIETQR' && (
+              <div
+                style={{
+                  marginTop: 16,
+                  padding: 16,
+                  border: '1px dashed #1677ff',
+                  borderRadius: 8,
+                  textAlign: 'center',
+                  background: '#f0f7ff'
+                }}
+              >
+                <QrcodeOutlined style={{ fontSize: 84, color: '#003a70' }} />
+                <div style={{ marginTop: 8, fontWeight: 600 }}>VietQR Mô phỏng – ĐSVN</div>
+                <Text type="secondary">Nội dung CK: {order.ma_don}</Text>
+              </div>
+            )}
+
+            <Divider />
+            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 16 }}>
+              <Text strong>Tổng thanh toán:</Text>
+              <Title level={4} style={{ margin: 0, color: '#cf1322' }}>
+                {formatVnd(order.tong_tien)}
+              </Title>
+            </div>
+
+            <Space direction="vertical" style={{ width: '100%' }}>
+              <Button
+                type="primary"
+                size="large"
+                icon={<CheckCircleOutlined />}
+                block
+                disabled={expired}
+                loading={paying}
+                onClick={() => handlePay()}
+              >
+                Xác nhận đã thanh toán
+              </Button>
+              <Button
+                size="small"
+                block
+                onClick={() => handlePay('seed-req-0001')}
+              >
+                Test T07: Gửi trùng request_key cũ
+              </Button>
+            </Space>
+          </Card>
+        </Col>
+      </Row>
+    </div>
+  );
+}
