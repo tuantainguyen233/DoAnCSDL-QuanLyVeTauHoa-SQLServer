@@ -3,7 +3,9 @@ import {
   COACH_CLASSES,
   COACHES,
   DISCOUNT_GROUPS,
+  DOCUMENT_TYPES,
   MOCK_USERS,
+  PAYMENT_METHODS,
   STATIONS,
   TRIPS,
   calculateTicketPrice,
@@ -41,7 +43,6 @@ function hasCounterOrAdminRole(role) {
   return !role || role === 'A03' || role === 'A01';
 }
 
-// Helper nội bộ tính số phút còn lại trước giờ tàu chạy
 function minutesBeforeDeparture(trip, thuTuGaDi) {
   const stop = trip.lich_trinh_ga.find((s) => s.thu_tu_dung === thuTuGaDi);
   if (!stop || !stop.gio_di) return -1;
@@ -76,7 +77,8 @@ export const apiService = {
       ho_ten: payload.ho_ten,
       vai_tro: 'A04',
       sdt: payload.sdt,
-      email: payload.email
+      email: payload.email,
+      ga_cong_tac_id: null
     };
     MOCK_USERS.push(newUser);
     return ok({ token: 'mock-jwt-A04', user: newUser }, 'Đăng ký tài khoản thành công');
@@ -89,7 +91,12 @@ export const apiService = {
       return data;
     }
     await delay(100);
-    return ok({ stations: STATIONS, discountGroups: DISCOUNT_GROUPS });
+    return ok({
+      stations: STATIONS,
+      discountGroups: DISCOUNT_GROUPS,
+      documentTypes: DOCUMENT_TYPES,
+      paymentMethods: PAYMENT_METHODS
+    });
   },
 
   // 4. GET /trips/search
@@ -105,9 +112,8 @@ export const apiService = {
       const stopDi = trip.lich_trinh_ga.find((s) => s.ga_id === Number(ga_di_id));
       const stopDen = trip.lich_trinh_ga.find((s) => s.ga_id === Number(ga_den_id));
       if (!stopDi || !stopDen || stopDi.thu_tu_dung >= stopDen.thu_tu_dung) continue;
-      if (ngay_di && stopDi.gio_di && !stopDi.gio_di.startsWith(ngay_di)) {
-        // Nếu người dùng không lọc ngày hoặc chọn ngày khác, ở bản mock vẫn hỗ trợ hiển thị nếu bỏ trống ngày
-        if (ngay_di !== 'ALL') continue;
+      if (ngay_di && ngay_di !== 'ALL' && stopDi.gio_di && !stopDi.gio_di.startsWith(ngay_di)) {
+        continue;
       }
       const km = stopDen.km_tich_luy - stopDi.km_tich_luy;
       const lichTrinh = trip.lich_trinh_ga.map((s) => {
@@ -133,7 +139,7 @@ export const apiService = {
         gia_thap_nhat: calculateTicketPrice({
           kmDi: stopDi.km_tich_luy,
           kmDen: stopDen.km_tich_luy,
-          donGiaKm: 850,
+          donGiaKm: 800, // NMDH = 800đ/km theo phien_ban_gia SQL
           heSoTang: 1.0,
           tyLeGiam: 0
         }).giaVe
@@ -224,7 +230,7 @@ export const apiService = {
     });
   },
 
-  // 6. POST /holds (Giữ chỗ tạm thời TTL 10 phút, kiểm tra BR05, BR09, khóa đoạn)
+  // 6. POST /holds (sp_tao_giu_cho: kenh_ban = 'ONLINE' | 'TAI_QUAY', BR05, BR09)
   async createHold(payload) {
     if (!USE_MOCK) {
       const { data } = await http.post('/holds', payload);
@@ -233,7 +239,19 @@ export const apiService = {
     await delay();
     cleanupExpiredMockHolds();
 
-    const { chuyen_tau_id, ga_di_id, ga_den_id, nguoi_dat_id, ho_ten_nguoi_dat, sdt_lien_he, email, kenh_ban, items } = payload;
+    const {
+      chuyen_tau_id,
+      ga_di_id,
+      ga_den_id,
+      nguoi_dat_id,
+      ca_ban_ve_id,
+      ho_ten_nguoi_dat,
+      sdt_lien_he,
+      email,
+      kenh_ban,
+      items
+    } = payload;
+
     if (!items || items.length < 1 || items.length > 6) {
       return fail('ERR_GIO_VE_KHONG_HOP_LE', 'Mỗi đơn phải có từ 1 đến 6 vé (BR09)');
     }
@@ -262,13 +280,16 @@ export const apiService = {
       neededSegments.push(seg);
     }
 
-    // Kiểm tra trùng đoạn cho các vé chiếm chỗ (sắp xếp cho_ngoi_id tăng dần mô phỏng chống deadlock)
     const sortedSeatItems = items
       .filter((i) => i.cho_ngoi_id !== null)
       .slice()
       .sort((a, b) => a.cho_ngoi_id - b.cho_ngoi_id);
 
     for (const item of sortedSeatItems) {
+      const seatObj = COACHES.flatMap((c) => c.seats).find((s) => s.id === item.cho_ngoi_id);
+      if (!seatObj || seatObj.trang_thai !== 'HOAT_DONG') {
+        return fail('ERR_GHE_BAO_TRI', `Chỗ ${item.so_cho || item.cho_ngoi_id} đang bảo trì`);
+      }
       const conflict = mockStore.locks.find(
         (l) =>
           l.chuyen_tau_id === trip.id &&
@@ -317,7 +338,7 @@ export const apiService = {
       const ticketId = mockStore.nextTicketId++;
       const ticket = {
         id: ticketId,
-        ma_ve: `VE-${trip.mac_tau}-${String(ticketId).padStart(6, '0')}`,
+        ma_ve: `VE-${trip.mac_tau}-${String(ticketId).padStart(3, '0')}`,
         don_dat_ve_id: orderId,
         chuyen_tau_id: trip.id,
         mac_tau: trip.mac_tau,
@@ -333,8 +354,9 @@ export const apiService = {
         doi_tuong_id: discount.id,
         ten_doi_tuong: discount.ten_doi_tuong,
         ho_ten_hk: item.ho_ten_hk || 'Hành khách chưa nhập',
-        loai_giay_to: item.loai_giay_to || 'CCCD',
-        so_giay_to: item.so_giay_to || '',
+        loai_giay_to: item.loai_giay_to || (discount.id === 5 ? 'GIAY_KHAI_SINH' : discount.id === 2 ? 'THE_SV' : 'CCCD'),
+        so_giay_to: item.so_giay_to || null,
+        ngay_sinh_hk: item.ngay_sinh_hk || null,
         gia_goc: price.giaGoc,
         so_tien_giam: price.soTienGiam,
         gia_ve: price.giaVe,
@@ -361,12 +383,13 @@ export const apiService = {
 
     const order = {
       id: orderId,
-      ma_don: `DH-${new Date().toISOString().slice(0, 10).replaceAll('-', '')}-${String(orderId).padStart(4, '0')}`,
-      nguoi_dat_id: nguoi_dat_id || 4,
+      ma_don: `DDV-${trip.mac_tau}-${String(orderId).padStart(3, '0')}`,
+      nguoi_dat_id: nguoi_dat_id ?? null,
+      ca_ban_ve_id: ca_ban_ve_id ?? null,
       ho_ten_nguoi_dat,
       sdt_lien_he,
-      email,
-      kenh_ban: kenh_ban || 'WEB',
+      email: email || null,
+      kenh_ban: kenh_ban || 'ONLINE',
       tong_tien: tongTien,
       het_han_luc: hetHanLuc,
       trang_thai: 'GIU_CHO',
@@ -379,7 +402,7 @@ export const apiService = {
     return ok({ order, tickets: createdTickets }, 'Giữ chỗ thành công (hiệu lực 10 phút)');
   },
 
-  // 7. POST /payments (Kiểm tra TTL 10p & Idempotency request_key)
+  // 7. POST /payments (sp_xac_nhan_thanh_toan: don_dat_ve -> DA_THANH_TOAN, ve -> DA_XUAT, thanh_toan)
   async confirmPayment({ don_dat_ve_id, phuong_thuc, request_key, ca_ban_ve_id, items_passenger_info }) {
     if (!USE_MOCK) {
       const { data } = await http.post('/payments', {
@@ -396,41 +419,49 @@ export const apiService = {
     const order = mockStore.orders.find((o) => o.id === Number(don_dat_ve_id));
     if (!order) return fail('ERR_NOT_FOUND', 'Không tìm thấy đơn đặt vé');
 
-    // Kiểm tra Idempotency-Key (T07)
-    const duplicate = mockStore.orders.find((o) => o.request_key === request_key && o.trang_thai === 'DA_XUAT');
-    if (duplicate) {
-      if (duplicate.id !== order.id || duplicate.phuong_thuc !== phuong_thuc) {
+    const existingPayment = mockStore.payments.find((p) => p.request_key === request_key);
+    if (existingPayment) {
+      if (existingPayment.don_dat_ve_id !== order.id || existingPayment.phuong_thuc !== phuong_thuc) {
         return fail('ERR_TRUNG_REQUEST_KEY', 'request_key đã được sử dụng cho giao dịch khác (BR10)');
       }
       const existingTickets = mockStore.tickets.filter((t) => t.don_dat_ve_id === order.id);
-      return ok({ order: duplicate, tickets: existingTickets, idempotent: true }, 'Đã ghi nhận thanh toán trước đó (Idempotent)');
+      return ok({ order, tickets: existingTickets, idempotent: true }, 'Đã ghi nhận thanh toán trước đó (Idempotent)');
     }
 
     if (order.trang_thai !== 'GIU_CHO') {
       return fail('ERR_TRANG_THAI_DON', 'Đơn đặt vé không ở trạng thái GIU_CHO');
     }
 
-    // Kiểm tra TTL 10 phút (BR04 / T06)
     if (order.het_han_luc && new Date(order.het_han_luc).getTime() < Date.now()) {
       cleanupExpiredMockHolds();
       return fail('ERR_HET_HAN_TTL', 'Đã quá thời hạn giữ chỗ 10 phút! Giao dịch bị hủy (ROLLBACK).');
     }
 
-    // Cập nhật tên hành khách nếu người dùng vừa điền ở màn hình giỏ vé
     if (items_passenger_info && items_passenger_info.length > 0) {
       for (const info of items_passenger_info) {
         const t = mockStore.tickets.find((tk) => tk.id === info.ticket_id);
         if (t) {
           t.ho_ten_hk = info.ho_ten_hk;
-          t.so_giay_to = info.so_giay_to;
+          if (info.loai_giay_to) t.loai_giay_to = info.loai_giay_to;
+          t.so_giay_to = info.so_giay_to || null;
+          if (info.ngay_sinh_hk !== undefined) t.ngay_sinh_hk = info.ngay_sinh_hk || null;
         }
       }
     }
 
-    order.trang_thai = 'DA_XUAT';
+    order.trang_thai = 'DA_THANH_TOAN';
     order.request_key = request_key;
     order.phuong_thuc = phuong_thuc;
-    order.het_han_luc = null;
+
+    mockStore.payments.push({
+      id: mockStore.nextPaymentId++,
+      don_dat_ve_id: order.id,
+      ca_ban_ve_id: ca_ban_ve_id ?? null,
+      phuong_thuc,
+      so_tien: order.tong_tien,
+      request_key,
+      trang_thai: 'THANH_CONG'
+    });
 
     const ticketIds = new Set();
     mockStore.tickets.forEach((t) => {
@@ -457,7 +488,7 @@ export const apiService = {
     );
   },
 
-  // 8. GET /orders/my (A04 chỉ xem đơn của chính mình; A01/A03 tra cứu được mọi vé)
+  // 8. GET /orders/my
   async getMyOrders({ ma_ve, sdt_lien_he, actor_id, actor_role } = {}) {
     if (!USE_MOCK) {
       const { data } = await http.get('/orders/my', { params: { ma_ve, sdt_lien_he } });
@@ -489,8 +520,8 @@ export const apiService = {
     });
   },
 
-  // 9. POST /refunds (Hoàn vé luật 24h / 4h & BR09)
-  async refundTicket({ ve_id, ly_do, ca_ban_ve_id }) {
+  // 9. POST /refunds
+  async refundTicket({ ve_id, ly_do, ca_ban_ve_id, actor_id }) {
     if (!USE_MOCK) {
       const { data } = await http.post('/refunds', { ve_id, ly_do, ca_ban_ve_id });
       return data;
@@ -502,7 +533,6 @@ export const apiService = {
       return fail('ERR_KHONG_THE_HOAN', `Vé đang ở trạng thái ${ticket.trang_thai}, không thể hoàn (BR11/BR12)`);
     }
 
-    // Kiểm tra BR09: cấm để lại đơn có trẻ em < 6 tuổi vượt quá người lớn còn hiệu lực
     const sameOrderValid = mockStore.tickets.filter(
       (t) => t.don_dat_ve_id === ticket.don_dat_ve_id && (t.trang_thai === 'DA_XUAT' || t.trang_thai === 'DA_SOAT')
     );
@@ -523,13 +553,14 @@ export const apiService = {
     const tienHoanTra = ticket.gia_ve - phiPhat;
 
     ticket.trang_thai = 'DA_HUY';
-    // Nhả đoạn ghế ngay lập tức
     mockStore.locks = mockStore.locks.filter((l) => l.ve_id !== ticket.id);
 
     mockStore.refundsExchanges.push({
       id: mockStore.refundsExchanges.length + 1,
       ve_cu_id: ticket.id,
       ve_moi_id: null,
+      nhan_vien_duyet_id: actor_id ?? null,
+      ca_ban_ve_id: ca_ban_ve_id ?? null,
       loai_yeu_cau: 'HOAN_VE',
       ty_le_phi: feeRate * 100,
       phi_phat: phiPhat,
@@ -547,8 +578,8 @@ export const apiService = {
     return ok({ ticket, phi_phat: phiPhat, tien_hoan_tra: tienHoanTra }, `Hoàn vé thành công (phí ${feeRate * 100}%)`);
   },
 
-  // 10. POST /exchanges (Đổi vé nguyên tử ≥ 24h, đổi tối đa 1 lần - chỉ A03)
-  async exchangeTicket({ ve_cu_id, cho_ngoi_moi_id, ca_ban_ve_id, actor_role }) {
+  // 10. POST /exchanges
+  async exchangeTicket({ ve_cu_id, cho_ngoi_moi_id, ca_ban_ve_id, actor_role, actor_id }) {
     if (!USE_MOCK) {
       const { data } = await http.post('/exchanges', { ve_cu_id, cho_ngoi_moi_id, ca_ban_ve_id });
       return data;
@@ -570,7 +601,6 @@ export const apiService = {
       return fail('ERR_QUA_HAN_DOI_24H', 'Chỉ được đổi vé trước giờ tàu chạy tối thiểu 24 giờ');
     }
 
-    // Tìm ghế mới & kiểm tra trùng đoạn
     let newSeat = null;
     let newCoach = null;
     let newCls = null;
@@ -622,7 +652,7 @@ export const apiService = {
     const newTicket = {
       ...oldTicket,
       id: newTicketId,
-      ma_ve: `VE-${trip.mac_tau}-${String(newTicketId).padStart(6, '0')}`,
+      ma_ve: `VE-${trip.mac_tau}-${String(newTicketId).padStart(3, '0')}`,
       cho_ngoi_id: newSeat.id,
       ten_toa: newCoach.ten_toa,
       so_cho: newSeat.so_cho,
@@ -648,6 +678,8 @@ export const apiService = {
       id: mockStore.refundsExchanges.length + 1,
       ve_cu_id: oldTicket.id,
       ve_moi_id: newTicket.id,
+      nhan_vien_duyet_id: actor_id ?? null,
+      ca_ban_ve_id: ca_ban_ve_id ?? null,
       loai_yeu_cau: 'DOI_VE',
       ty_le_phi: 0,
       phi_phat: 0,
@@ -665,7 +697,7 @@ export const apiService = {
     return ok({ oldTicket, newTicket, tien_chenh_lech: chenhLech }, 'Đổi vé nguyên tử thành công');
   },
 
-  // 11. POST /checkin (Soát vé lên tàu BR12 - chỉ A03)
+  // 11. POST /checkin
   async checkinTicket({ ma_ve, actor_role }) {
     if (!USE_MOCK) {
       const { data } = await http.post('/checkin', { ma_ve });
@@ -688,7 +720,7 @@ export const apiService = {
     return ok(ticket, 'Soát vé thành công! Mời hành khách lên tàu.');
   },
 
-  // 12. POST /shifts/open (chỉ A03)
+  // 12. POST /shifts/open
   async openShift({ nhan_vien_id = 3, tien_dau_ca = 0, actor_role }) {
     if (!USE_MOCK) {
       const { data } = await http.post('/shifts/open', { nhan_vien_id, tien_dau_ca });
@@ -698,16 +730,18 @@ export const apiService = {
     if (!hasCounterOrAdminRole(actor_role)) {
       return fail('ERR_FORBIDDEN', 'Chỉ Nhân viên bán & soát vé (A03) hoặc Quản trị (A01) mới có quyền mở ca bán vé');
     }
-    const existing = mockStore.shifts.find((s) => s.nhan_vien_id === nhan_vien_id && s.trang_thai === 'DANG_MO');
+    const staff = MOCK_USERS.find((u) => u.id === Number(nhan_vien_id)) || MOCK_USERS[2];
+    const gaObj = STATIONS.find((s) => s.id === (staff.ga_cong_tac_id || 1)) || STATIONS[0];
+    const existing = mockStore.shifts.find((s) => s.nhan_vien_id === staff.id && s.trang_thai === 'DANG_MO');
     if (existing) {
       return fail('ERR_CA_DANG_MO', 'Mỗi nhân viên chỉ được mở tối đa 01 ca tại một thời điểm (BR14)');
     }
     const shift = {
       id: mockStore.nextShiftId++,
-      nhan_vien_id,
-      ten_nhan_vien: 'Nhân viên quầy Hà Nội (A03)',
-      ga_id: 1,
-      ten_ga: 'Ga Hà Nội',
+      nhan_vien_id: staff.id,
+      ten_nhan_vien: staff.ho_ten,
+      ga_id: gaObj.id,
+      ten_ga: gaObj.ten_ga,
       mo_ca_luc: new Date().toISOString(),
       dong_ca_luc: null,
       tien_dau_ca: Number(tien_dau_ca),
@@ -722,7 +756,7 @@ export const apiService = {
     return ok(shift, 'Mở ca bán vé thành công');
   },
 
-  // 13. POST /shifts/close (chỉ A03)
+  // 13. POST /shifts/close
   async closeShift({ ca_id, tien_kiem_dem, actor_role }) {
     if (!USE_MOCK) {
       const { data } = await http.post('/shifts/close', { ca_id, tien_kiem_dem });
@@ -746,8 +780,8 @@ export const apiService = {
     return ok(mockStore.shifts);
   },
 
-  // 14. GET /reports (Doanh thu ròng BR13 & Tỷ lệ lấp đầy từng đoạn [u -> u+1] - chỉ A01, A02)
-  async getReports(tripId = 101, actor_role) {
+  // 14. GET /reports (Doanh thu ròng BR13 & Tỷ lệ lấp đầy từng đoạn [u -> u+1])
+  async getReports(tripId = 1, actor_role) {
     if (!USE_MOCK) {
       const { data } = await http.get('/reports', { params: { tripId } });
       return data;
@@ -758,9 +792,9 @@ export const apiService = {
     }
     cleanupExpiredMockHolds();
 
-    const paidTotal = mockStore.orders
-      .filter((o) => o.trang_thai === 'DA_XUAT')
-      .reduce((acc, o) => acc + o.tong_tien, 0);
+    const paidTotal = mockStore.payments
+      .filter((p) => p.trang_thai === 'THANH_CONG')
+      .reduce((acc, p) => acc + p.so_tien, 0);
     const exchangeDiff = mockStore.refundsExchanges
       .filter((r) => r.loai_yeu_cau === 'DOI_VE')
       .reduce((acc, r) => acc + r.tien_chenh_lech, 0);

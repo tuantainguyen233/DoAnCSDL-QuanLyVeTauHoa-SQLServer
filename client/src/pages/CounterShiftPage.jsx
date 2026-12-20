@@ -30,11 +30,11 @@ export default function CounterShiftPage({ currentUser }) {
   const isCounterStaff = currentUser?.vai_tro === 'A03';
   const [shifts, setShifts] = useState([]);
   const [tickets, setTickets] = useState([]);
-  const [tienDauCa, setTienDauCa] = useState(2000000);
-  const [tienKiemDem, setTienKiemDem] = useState(2000000);
-  const [checkinCode, setCheckinCode] = useState('VE-SE1-000001');
+  const [tienDauCa, setTienDauCa] = useState(5000000);
+  const [tienKiemDem, setTienKiemDem] = useState(4878000);
+  const [checkinCode, setCheckinCode] = useState('VE-SE1-001');
   const [exchangeTicketId, setExchangeTicketId] = useState(null);
-  const [newSeatId, setNewSeatId] = useState(215);
+  const [newSeatId, setNewSeatId] = useState(8);
 
   const loadData = async () => {
     const [sRes, oRes] = await Promise.all([apiService.getShifts(), apiService.getMyOrders()]);
@@ -70,11 +70,11 @@ export default function CounterShiftPage({ currentUser }) {
     );
   }
 
-  const activeShift = shifts.find((s) => s.trang_thai === 'DANG_MO');
+  const activeShift = shifts.find((s) => s.trang_thai === 'DANG_MO' && (!isCounterStaff || s.nhan_vien_id === currentUser?.id)) || shifts.find((s) => s.trang_thai === 'DANG_MO');
 
   const handleOpenShift = async () => {
     const res = await apiService.openShift({
-      nhan_vien_id: 3,
+      nhan_vien_id: isCounterStaff ? currentUser.id : 3,
       tien_dau_ca: tienDauCa,
       actor_role: isCounterStaff ? 'A03' : currentUser?.vai_tro
     });
@@ -121,7 +121,8 @@ export default function CounterShiftPage({ currentUser }) {
       ve_cu_id: exchangeTicketId,
       cho_ngoi_moi_id: newSeatId,
       ca_ban_ve_id: activeShift?.id || null,
-      actor_role: currentUser?.vai_tro
+      actor_role: currentUser?.vai_tro,
+      actor_id: currentUser?.id
     });
     if (!res.success) {
       message.error(`${res.error_code}: ${res.message}`);
@@ -198,7 +199,7 @@ export default function CounterShiftPage({ currentUser }) {
           <Card title="Soát vé lên tàu (UC15 / T12)" style={{ marginBottom: 16 }}>
             <Space style={{ width: '100%' }}>
               <Input
-                placeholder="Nhập hoặc quét mã vé (VD: VE-SE1-000001)"
+                placeholder="Nhập hoặc quét mã vé (VD: VE-SE1-001)"
                 value={checkinCode}
                 onChange={(e) => setCheckinCode(e.target.value)}
                 style={{ width: 260 }}

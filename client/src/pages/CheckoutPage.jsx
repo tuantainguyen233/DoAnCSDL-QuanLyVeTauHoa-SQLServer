@@ -17,9 +17,11 @@ import {
   Typography,
   message
 } from 'antd';
-import { CheckCircleOutlined, QrcodeOutlined, WalletOutlined } from '@ant-design/icons';
+import { CheckCircleOutlined, CreditCardOutlined, QrcodeOutlined, SwapOutlined, WalletOutlined } from '@ant-design/icons';
+import { Select } from 'antd';
 import { useNavigate } from 'react-router-dom';
 import CountdownTimer from '../components/CountdownTimer';
+import { DOCUMENT_TYPES } from '../data/mockData';
 import { apiService } from '../services/api';
 import { formatVnd } from '../utils/format';
 
@@ -78,7 +80,9 @@ export default function CheckoutPage({ activeHold, currentUser, onPaymentSuccess
       const items_passenger_info = tickets.map((t) => ({
         ticket_id: t.id,
         ho_ten_hk: passengerEdits[t.id]?.ho_ten_hk || `Hành khách ${t.so_cho}`,
-        so_giay_to: passengerEdits[t.id]?.so_giay_to || '001204009999'
+        loai_giay_to: passengerEdits[t.id]?.loai_giay_to || t.loai_giay_to || 'CCCD',
+        so_giay_to: passengerEdits[t.id]?.so_giay_to || '001204009999',
+        ngay_sinh_hk: passengerEdits[t.id]?.ngay_sinh_hk || null
       }));
       const res = await apiService.confirmPayment({
         don_dat_ve_id: order.id,
@@ -121,20 +125,54 @@ export default function CheckoutPage({ activeHold, currentUser, onPaymentSuccess
       )
     },
     {
-      title: 'CCCD / Ngày sinh',
-      key: 'doc',
+      title: 'Loại giấy tờ',
+      key: 'docType',
+      width: 145,
       render: (_, r) => (
-        <Input
+        <Select
           size="small"
-          placeholder={r.doi_tuong_id === 5 ? 'YYYY-MM-DD' : 'Số CCCD'}
-          value={passengerEdits[r.id]?.so_giay_to ?? ''}
-          onChange={(e) =>
+          style={{ width: '100%' }}
+          value={passengerEdits[r.id]?.loai_giay_to ?? r.loai_giay_to ?? 'CCCD'}
+          onChange={(val) =>
             setPassengerEdits((prev) => ({
               ...prev,
-              [r.id]: { ...prev[r.id], so_giay_to: e.target.value }
+              [r.id]: { ...prev[r.id], loai_giay_to: val }
             }))
           }
+          options={DOCUMENT_TYPES}
         />
+      )
+    },
+    {
+      title: 'Số giấy tờ / Ngày sinh',
+      key: 'doc',
+      render: (_, r) => (
+        <Space direction="vertical" size={4} style={{ width: '100%' }}>
+          <Input
+            size="small"
+            placeholder={r.doi_tuong_id === 5 ? 'Số giấy khai sinh' : 'Số CCCD / Hộ chiếu / Thẻ SV'}
+            value={passengerEdits[r.id]?.so_giay_to ?? ''}
+            onChange={(e) =>
+              setPassengerEdits((prev) => ({
+                ...prev,
+                [r.id]: { ...prev[r.id], so_giay_to: e.target.value }
+              }))
+            }
+          />
+          {r.doi_tuong_id === 5 && (
+            <Input
+              size="small"
+              placeholder="Ngày sinh (YYYY-MM-DD)"
+              value={passengerEdits[r.id]?.ngay_sinh_hk ?? ''}
+              onChange={(e) =>
+                setPassengerEdits((prev) => ({
+                  ...prev,
+                  [r.id]: { ...prev[r.id], ngay_sinh_hk: e.target.value }
+                }))
+              }
+            />
+          )}
+        </Space>
       )
     },
     {
@@ -194,6 +232,16 @@ export default function CheckoutPage({ activeHold, currentUser, onPaymentSuccess
                   <QrcodeOutlined /> Thanh toán VietQR (Mô phỏng)
                 </Space>
               </Radio>
+              <Radio value="CHUYEN_KHOAN">
+                <Space>
+                  <SwapOutlined /> Chuyển khoản ngân hàng
+                </Space>
+              </Radio>
+              <Radio value="THE_NGAN_HANG">
+                <Space>
+                  <CreditCardOutlined /> Thẻ ngân hàng
+                </Space>
+              </Radio>
               <Radio value="TIEN_MAT">
                 <Space>
                   <WalletOutlined /> Tiền mặt tại quầy ga (A03)
@@ -241,9 +289,9 @@ export default function CheckoutPage({ activeHold, currentUser, onPaymentSuccess
               <Button
                 size="small"
                 block
-                onClick={() => handlePay('seed-req-0001')}
+                onClick={() => handlePay('REQ-SEED-001')}
               >
-                Test T07: Gửi trùng request_key cũ
+                Test T07: Gửi trùng request_key cũ (REQ-SEED-001)
               </Button>
             </Space>
           </Card>

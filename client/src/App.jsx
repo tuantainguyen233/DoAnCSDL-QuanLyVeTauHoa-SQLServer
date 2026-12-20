@@ -22,7 +22,7 @@ const { Text } = Typography;
 function AppShell() {
   const navigate = useNavigate();
   const location = useLocation();
-  const [currentUser, setCurrentUser] = useState(MOCK_USERS[3]); // Mặc định A04 - Hành khách
+  const [currentUser, setCurrentUser] = useState(MOCK_USERS[4]); // Mặc định khach_01 (A04 - Hành khách)
   const [activeHold, setActiveHold] = useState(null);
 
   const role = currentUser.vai_tro;

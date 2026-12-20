@@ -65,7 +65,8 @@ export default function MyTicketsPage({ currentUser }) {
     const res = await apiService.refundTicket({
       ve_id: refundModalTicket.id,
       ly_do: refundReason,
-      ca_ban_ve_id: currentUser?.vai_tro === 'A03' ? 1 : null
+      ca_ban_ve_id: currentUser?.vai_tro === 'A03' ? 1 : null,
+      actor_id: currentUser?.id
     });
     if (!res.success) {
       message.error(`${res.error_code}: ${res.message}`);
@@ -138,7 +139,7 @@ export default function MyTicketsPage({ currentUser }) {
       <Card style={{ marginBottom: 16 }}>
         <Space wrap>
           <Input
-            placeholder="Tìm theo mã vé (VD: VE-SE1-000001)"
+            placeholder="Tìm theo mã vé (VD: VE-SE1-001)"
             value={keyword}
             onChange={(e) => setKeyword(e.target.value)}
             style={{ width: 260 }}
@@ -146,7 +147,7 @@ export default function MyTicketsPage({ currentUser }) {
           />
           {isStaff && (
             <Input
-              placeholder="SĐT người đặt (VD: 0987654321)"
+              placeholder="SĐT người đặt (VD: 0912345678)"
               value={phoneKeyword}
               onChange={(e) => setPhoneKeyword(e.target.value)}
               style={{ width: 220 }}

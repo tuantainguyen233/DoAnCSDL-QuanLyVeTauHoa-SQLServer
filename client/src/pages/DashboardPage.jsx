@@ -10,7 +10,7 @@ const { Title, Text } = Typography;
 export default function DashboardPage({ currentUser }) {
   const navigate = useNavigate();
   const hasAccess = currentUser?.vai_tro === 'A01' || currentUser?.vai_tro === 'A02';
-  const [selectedTripId, setSelectedTripId] = useState(101);
+  const [selectedTripId, setSelectedTripId] = useState(1);
   const [report, setReport] = useState(null);
   const [loading, setLoading] = useState(false);
 

@@ -166,8 +166,9 @@ export default function SearchAndSeatsPage({ currentUser, onHoldCreated }) {
         don_gia_km: 0,
         doi_tuong_id: 5,
         ho_ten_hk: '',
-        loai_giay_to: 'NGAY_SINH',
-        so_giay_to: ''
+        loai_giay_to: 'GIAY_KHAI_SINH',
+        so_giay_to: '',
+        ngay_sinh_hk: ''
       }
     ]);
   };
@@ -201,11 +202,12 @@ export default function SearchAndSeatsPage({ currentUser, onHoldCreated }) {
         chuyen_tau_id: selectedTrip.id,
         ga_di_id: gaDiId,
         ga_den_id: gaDenId,
-        nguoi_dat_id: currentUser?.id,
+        nguoi_dat_id: currentUser?.vai_tro === 'A04' ? currentUser.id : null,
+        ca_ban_ve_id: currentUser?.vai_tro === 'A03' ? 1 : null,
         ho_ten_nguoi_dat: values.ho_ten_nguoi_dat,
         sdt_lien_he: values.sdt_lien_he,
         email: values.email,
-        kenh_ban: currentUser?.vai_tro === 'A03' ? 'QUAY' : 'WEB',
+        kenh_ban: currentUser?.vai_tro === 'A03' ? 'TAI_QUAY' : 'ONLINE',
         items: cart
       });
       if (!res.success) {
@@ -234,8 +236,8 @@ export default function SearchAndSeatsPage({ currentUser, onHoldCreated }) {
         type="info"
         showIcon
         style={{ marginBottom: 16 }}
-        message="Gợi ý kiểm thử ghép chặng (T03 & T04)"
-        description="Mặc định Giường 12 – Toa 2 tàu SE1 đã bán cho chặng Hà Nội → Đà Nẵng. Nếu bạn tìm Đà Nẵng → Sài Gòn, Giường 12 sẽ XANH (Trống); nếu tìm Vinh → Nha Trang, Giường 12 sẽ ĐỎ (Đã bán) vì trùng đoạn!"
+        message="Gợi ý kiểm thử nối chặng khớp Database mẫu (00_shared_dev_setup.sql)"
+        description="Trên tàu SE1, Toa 2 (TOA-BnL-01) – Giường 01 đã bán cho 2 vé nối chặng: VE-SE1-001 (Hà Nội → Đà Nẵng) và VE-SE1-002 (Đà Nẵng → Sài Gòn). Bạn có thể thử chọn giường 02/04/05/06 hoặc kiểm tra giường 01 bị khóa ĐỎ khi tìm Hà Nội → Sài Gòn!"
       />
 
       <Card style={{ marginBottom: 16 }}>
