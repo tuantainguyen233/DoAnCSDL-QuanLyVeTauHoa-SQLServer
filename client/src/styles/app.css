@@ -1,0 +1,133 @@
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  background-color: #f4f6f9;
+}
+
+.app-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 24px;
+  background: #003a70;
+  color: #fff;
+  height: 64px;
+}
+
+.app-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 16px;
+  font-weight: 700;
+  color: #fff;
+  white-space: nowrap;
+}
+
+.seat-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.seat-legend-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.seat-box-sample {
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  border: 1px solid #d9d9d9;
+}
+
+.coach-shell {
+  background: #fff;
+  border: 2px solid #91caff;
+  border-radius: 12px;
+  padding: 16px;
+}
+
+.seat-btn {
+  min-width: 52px;
+  height: 44px;
+  border-radius: 6px;
+  border: 1px solid #d9d9d9;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+  user-select: none;
+}
+
+.seat-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
+}
+
+.seat-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.85;
+}
+
+.seat-trong {
+  background: #f6ffed;
+  border-color: #52c41a;
+  color: #237804;
+}
+
+.seat-giu-cho {
+  background: #fffbe6;
+  border-color: #faad14;
+  color: #ad6800;
+}
+
+.seat-da-ban {
+  background: #fff1f0;
+  border-color: #ff4d4f;
+  color: #a8071a;
+}
+
+.seat-bao-tri {
+  background: #f5f5f5;
+  border-color: #bfbfbf;
+  color: #8c8c8c;
+}
+
+.seat-dang-chon {
+  background: #1677ff;
+  border-color: #0958d9;
+  color: #ffffff;
+}
+
+.berth-compartment-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+  gap: 12px;
+}
+
+.berth-compartment {
+  border: 1px solid #d9d9d9;
+  border-radius: 8px;
+  padding: 10px;
+  background: #fafafa;
+}
+
+.flat-seat-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(56px, 1fr));
+  gap: 8px;
+  max-width: 340px;
+}

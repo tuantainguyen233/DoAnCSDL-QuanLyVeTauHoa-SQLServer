@@ -1,0 +1,24 @@
+{
+  "name": "dsvn-ticket-client",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Frontend ReactJS (Vite + Ant Design) - Do an CSDL Quan ly Ve Tau Hoa (Nhom 10 - 75DCHT22)",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@ant-design/icons": "^5.5.1",
+    "antd": "^5.22.2",
+    "axios": "^1.7.7",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-router-dom": "^6.28.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.3.3",
+    "vite": "^5.4.11"
+  }
+}
