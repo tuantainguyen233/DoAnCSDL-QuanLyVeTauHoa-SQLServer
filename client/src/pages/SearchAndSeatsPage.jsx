@@ -328,13 +328,17 @@ export default function SearchAndSeatsPage({ currentUser, onHoldCreated }) {
                         background: isActive ? '#f0f7ff' : '#fff'
                       }}
                       actions={[
-                        <Button
-                          key="schedule"
-                          icon={<ClockCircleOutlined />}
-                          onClick={() => setScheduleTrip(trip)}
-                        >
-                          Lịch trình ga
-                        </Button>,
+                        ...(Array.isArray(trip.lich_trinh) && trip.lich_trinh.length > 0
+                          ? [
+                              <Button
+                                key="schedule"
+                                icon={<ClockCircleOutlined />}
+                                onClick={() => setScheduleTrip(trip)}
+                              >
+                                Lịch trình ga
+                              </Button>
+                            ]
+                          : []),
                         <Button key="pick" type={isActive ? 'primary' : 'default'} onClick={() => handleSelectTrip(trip)}>
                           {isActive ? 'Đang xem chỗ' : 'Chọn toa & chỗ'}
                         </Button>
@@ -369,8 +373,15 @@ export default function SearchAndSeatsPage({ currentUser, onHoldCreated }) {
                               )}
                             </div>
                             <div>
-                              Đến ga đích: <Text strong>{formatDateTime(trip.gio_den)}</Text> · Giá từ{' '}
-                              <Text strong style={{ color: '#cf1322' }}>{formatVnd(trip.gia_thap_nhat)}</Text>
+                              Đến ga đích: <Text strong>{formatDateTime(trip.gio_den)}</Text>
+                              {trip.gia_thap_nhat !== null && trip.gia_thap_nhat !== undefined ? (
+                                <>
+                                  {' · Giá từ '}
+                                  <Text strong style={{ color: '#cf1322' }}>{formatVnd(trip.gia_thap_nhat)}</Text>
+                                </>
+                              ) : (
+                                <Text type="secondary"> · Bấm &quot;Chọn toa &amp; chỗ&quot; để xem giá từng hạng</Text>
+                              )}
                             </div>
                           </div>
                         }
@@ -484,6 +495,34 @@ export default function SearchAndSeatsPage({ currentUser, onHoldCreated }) {
                               value: d.id,
                               label: `${d.ten_doi_tuong} (-${d.ty_le_giam}%)`
                             }))}
+                        />
+                        <Input
+                          size="small"
+                          style={{ marginTop: 6 }}
+                          placeholder="Họ tên hành khách (chụp theo BR08)"
+                          value={item.ho_ten_hk}
+                          onChange={(e) =>
+                            setCart((prev) =>
+                              prev.map((c) => (c.key === item.key ? { ...c, ho_ten_hk: e.target.value } : c))
+                            )
+                          }
+                        />
+                        <Input
+                          size="small"
+                          style={{ marginTop: 4 }}
+                          placeholder={item.doi_tuong_id === 5 ? 'Ngày sinh YYYY-MM-DD' : 'Số CCCD / Hộ chiếu / Thẻ SV'}
+                          value={item.doi_tuong_id === 5 ? item.ngay_sinh_hk || '' : item.so_giay_to || ''}
+                          onChange={(e) =>
+                            setCart((prev) =>
+                              prev.map((c) =>
+                                c.key === item.key
+                                  ? item.doi_tuong_id === 5
+                                    ? { ...c, ngay_sinh_hk: e.target.value }
+                                    : { ...c, so_giay_to: e.target.value }
+                                  : c
+                              )
+                            )
+                          }
                         />
                       </div>
                     </List.Item>

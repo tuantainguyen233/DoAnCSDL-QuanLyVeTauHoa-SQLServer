@@ -79,10 +79,10 @@ export default function CheckoutPage({ activeHold, currentUser, onPaymentSuccess
     try {
       const items_passenger_info = tickets.map((t) => ({
         ticket_id: t.id,
-        ho_ten_hk: passengerEdits[t.id]?.ho_ten_hk || `Hành khách ${t.so_cho}`,
+        ho_ten_hk: passengerEdits[t.id]?.ho_ten_hk ?? (t.ho_ten_hk || `Hành khách ${t.so_cho}`),
         loai_giay_to: passengerEdits[t.id]?.loai_giay_to || t.loai_giay_to || 'CCCD',
-        so_giay_to: passengerEdits[t.id]?.so_giay_to || '001204009999',
-        ngay_sinh_hk: passengerEdits[t.id]?.ngay_sinh_hk || null
+        so_giay_to: passengerEdits[t.id]?.so_giay_to ?? (t.so_giay_to || '001204009999'),
+        ngay_sinh_hk: passengerEdits[t.id]?.ngay_sinh_hk ?? (t.ngay_sinh_hk || null)
       }));
       const res = await apiService.confirmPayment({
         don_dat_ve_id: order.id,
@@ -116,7 +116,7 @@ export default function CheckoutPage({ activeHold, currentUser, onPaymentSuccess
         <Input
           size="small"
           placeholder="Nhập họ tên hành khách"
-          value={passengerEdits[r.id]?.ho_ten_hk ?? ''}
+          value={passengerEdits[r.id]?.ho_ten_hk ?? r.ho_ten_hk ?? ''}
           onChange={(e) =>
             setPassengerEdits((prev) => ({
               ...prev,
@@ -153,7 +153,7 @@ export default function CheckoutPage({ activeHold, currentUser, onPaymentSuccess
           <Input
             size="small"
             placeholder={r.doi_tuong_id === 5 ? 'Số giấy khai sinh' : 'Số CCCD / Hộ chiếu / Thẻ SV'}
-            value={passengerEdits[r.id]?.so_giay_to ?? ''}
+            value={passengerEdits[r.id]?.so_giay_to ?? r.so_giay_to ?? ''}
             onChange={(e) =>
               setPassengerEdits((prev) => ({
                 ...prev,
@@ -165,7 +165,7 @@ export default function CheckoutPage({ activeHold, currentUser, onPaymentSuccess
             <Input
               size="small"
               placeholder="Ngày sinh (YYYY-MM-DD)"
-              value={passengerEdits[r.id]?.ngay_sinh_hk ?? ''}
+              value={passengerEdits[r.id]?.ngay_sinh_hk ?? r.ngay_sinh_hk ?? ''}
               onChange={(e) =>
                 setPassengerEdits((prev) => ({
                   ...prev,

@@ -175,7 +175,11 @@ export default function LoginPage({ onAuthSuccess }) {
             type="info"
             showIcon
             style={{ marginBottom: 12 }}
-            message="Bấm vào nút 'Đăng nhập nhanh' ở từng dòng để test đúng vai trò A01–A04 (mật khẩu mặc định: 123456)"
+            message={
+              apiService.isMockMode()
+                ? "Đang ở chế độ MOCK JSON: bấm 'Đăng nhập nhanh' ở từng dòng (mật khẩu: 123456)"
+                : 'Đang kết nối Backend thật: dùng tài khoản đã hash bcrypt trong SQL hoặc tự tạo ở tab Đăng ký (A04)'
+            }
           />
           <Table
             rowKey="id"

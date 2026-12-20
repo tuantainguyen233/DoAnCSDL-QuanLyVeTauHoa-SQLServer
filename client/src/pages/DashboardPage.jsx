@@ -113,19 +113,21 @@ export default function DashboardPage({ currentUser }) {
               </span>
             }
             extra={
-              <Select
-                style={{ width: 250 }}
-                value={selectedTripId}
-                onChange={setSelectedTripId}
-                options={(report?.trips || []).map((t) => ({
-                  value: t.id,
-                  label: `${t.mac_tau} – ${t.ten_tuyen}`
-                }))}
-              />
+              (report?.trips || []).length > 0 ? (
+                <Select
+                  style={{ width: 250 }}
+                  value={selectedTripId}
+                  onChange={setSelectedTripId}
+                  options={(report?.trips || []).map((t) => ({
+                    value: t.id,
+                    label: `${t.mac_tau} – ${t.ten_tuyen}`
+                  }))}
+                />
+              ) : null
             }
           >
             <Table
-              rowKey="thu_tu_doan"
+              rowKey={(r, idx) => `${r.chuyen_tau_id || ''}-${r.thu_tu_doan || idx}`}
               size="small"
               pagination={false}
               dataSource={report?.segmentStats || []}
@@ -156,21 +158,29 @@ export default function DashboardPage({ currentUser }) {
         </Col>
 
         <Col xs={24} lg={10}>
-          <Card loading={loading} title="Doanh thu theo mác tàu">
+          <Card loading={loading} title="Doanh thu theo mác tàu / tuyến">
             <Table
-              rowKey="trip_id"
+              rowKey={(r, idx) => r.trip_id || `${r.mac_tau || r.ten_tuyen || 'row'}-${idx}`}
               size="small"
               pagination={false}
               dataSource={report?.byTrain || []}
               columns={[
-                { title: 'Mác tàu', dataIndex: 'mac_tau', key: 'mac_tau', render: (v) => <Tag color="blue">{v}</Tag> },
-                { title: 'Số vé', dataIndex: 'so_ve_hieu_luc', key: 'cnt', align: 'center' },
                 {
-                  title: 'Doanh thu vé',
-                  dataIndex: 'doanh_thu',
+                  title: 'Mác tàu / Tuyến',
+                  key: 'mac_tau',
+                  render: (_, r) => <Tag color="blue">{r.mac_tau || r.ten_tuyen || r.ngay || '—'}</Tag>
+                },
+                {
+                  title: 'Số vé',
+                  key: 'cnt',
+                  align: 'center',
+                  render: (_, r) => r.so_ve_hieu_luc ?? r.so_ve ?? 0
+                },
+                {
+                  title: 'Doanh thu',
                   key: 'rev',
                   align: 'right',
-                  render: (v) => <Text strong>{formatVnd(v)}</Text>
+                  render: (_, r) => <Text strong>{formatVnd(r.doanh_thu ?? r.doanh_thu_rong ?? 0)}</Text>
                 }
               ]}
             />

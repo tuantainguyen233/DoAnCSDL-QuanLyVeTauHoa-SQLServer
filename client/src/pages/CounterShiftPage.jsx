@@ -16,7 +16,7 @@ import {
   Typography,
   message
 } from 'antd';
-import { CheckSquareOutlined, LockOutlined, SwapOutlined, UnlockOutlined } from '@ant-design/icons';
+import { CheckSquareOutlined, LockOutlined, SearchOutlined, SwapOutlined, UnlockOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import { apiService } from '../services/api';
 import { COACHES } from '../data/mockData';
@@ -29,20 +29,29 @@ export default function CounterShiftPage({ currentUser }) {
   const hasAccess = currentUser?.vai_tro === 'A03';
   const isCounterStaff = currentUser?.vai_tro === 'A03';
   const [shifts, setShifts] = useState([]);
+  const [stations, setStations] = useState([]);
+  const [selectedStationId, setSelectedStationId] = useState(currentUser?.ga_cong_tac_id || 1);
   const [tickets, setTickets] = useState([]);
   const [tienDauCa, setTienDauCa] = useState(5000000);
   const [tienKiemDem, setTienKiemDem] = useState(4878000);
   const [checkinCode, setCheckinCode] = useState('VE-SE1-001');
+  const [exchangeSearchCode, setExchangeSearchCode] = useState('');
   const [exchangeTicketId, setExchangeTicketId] = useState(null);
+  const [dynamicSeatOptions, setDynamicSeatOptions] = useState([]);
   const [newSeatId, setNewSeatId] = useState(8);
 
-  const loadData = async () => {
-    const [sRes, oRes] = await Promise.all([apiService.getShifts(), apiService.getMyOrders()]);
+  const loadData = async (maVeFilter) => {
+    const [sRes, oRes, stRes] = await Promise.all([
+      apiService.getShifts(),
+      apiService.getMyOrders({ ma_ve: maVeFilter || undefined }),
+      apiService.getStations()
+    ]);
     if (sRes.success) setShifts(sRes.data);
+    if (stRes.success) setStations(stRes.data.stations || []);
     if (oRes.success) {
       setTickets(oRes.data.tickets);
       const validFirst = oRes.data.tickets.find((t) => t.trang_thai === 'DA_XUAT');
-      if (validFirst && !exchangeTicketId) setExchangeTicketId(validFirst.id);
+      if (validFirst) setExchangeTicketId((prev) => prev || validFirst.id);
     }
   };
 
@@ -52,6 +61,35 @@ export default function CounterShiftPage({ currentUser }) {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hasAccess]);
+
+  useEffect(() => {
+    const ticket = tickets.find((t) => t.id === exchangeTicketId);
+    if (!ticket || !ticket.chuyen_tau_id || !ticket.ga_di_id || !ticket.ga_den_id) {
+      setDynamicSeatOptions([]);
+      return;
+    }
+    apiService
+      .getTripSeats(ticket.chuyen_tau_id, {
+        ga_di_id: ticket.ga_di_id,
+        ga_den_id: ticket.ga_den_id
+      })
+      .then((res) => {
+        if (!res.success || !res.data?.coaches) return;
+        const opts = res.data.coaches.flatMap((c) =>
+          (c.seats || [])
+            .filter((s) => s.tinh_trang === 'TRONG')
+            .map((s) => ({
+              value: s.id,
+              label: `${c.ma_toa} – Chỗ ${s.so_cho}${s.tang_giuong ? ` (Tầng ${s.tang_giuong})` : ''}`
+            }))
+        );
+        setDynamicSeatOptions(opts);
+        if (opts.length > 0 && !opts.some((o) => o.value === newSeatId)) {
+          setNewSeatId(opts[0].value);
+        }
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [exchangeTicketId, tickets]);
 
   if (!hasAccess) {
     return (
@@ -75,7 +113,7 @@ export default function CounterShiftPage({ currentUser }) {
   const handleOpenShift = async () => {
     const res = await apiService.openShift({
       nhan_vien_id: isCounterStaff ? currentUser.id : 3,
-      ga_id: currentUser?.ga_cong_tac_id || 1,
+      ga_id: selectedStationId || currentUser?.ga_cong_tac_id || 1,
       tien_dau_ca: tienDauCa,
       actor_role: isCounterStaff ? 'A03' : currentUser?.vai_tro
     });
@@ -138,7 +176,7 @@ export default function CounterShiftPage({ currentUser }) {
     loadData();
   };
 
-  const seatOptions = COACHES.flatMap((c) =>
+  const fallbackSeatOptions = COACHES.flatMap((c) =>
     c.seats
       .filter((s) => s.trang_thai === 'HOAT_DONG')
       .map((s) => ({
@@ -146,6 +184,7 @@ export default function CounterShiftPage({ currentUser }) {
         label: `${c.ma_toa} – Chỗ ${s.so_cho}${s.tang_giuong ? ` (Tầng ${s.tang_giuong})` : ''}`
       }))
   );
+  const seatOptions = dynamicSeatOptions.length > 0 ? dynamicSeatOptions : fallbackSeatOptions;
 
   return (
     <div>
@@ -184,10 +223,16 @@ export default function CounterShiftPage({ currentUser }) {
                 </Space>
               </>
             ) : (
-              <Space>
+              <Space wrap>
+                <Select
+                  style={{ width: 170 }}
+                  value={selectedStationId}
+                  onChange={setSelectedStationId}
+                  options={stations.map((s) => ({ value: s.id, label: `${s.ten_ga} (${s.ma_ga})` }))}
+                />
                 <Text>Tiền đầu ca:</Text>
                 <InputNumber
-                  style={{ width: 180 }}
+                  style={{ width: 160 }}
                   step={100000}
                   value={tienDauCa}
                   onChange={(v) => setTienDauCa(v || 0)}
@@ -217,6 +262,17 @@ export default function CounterShiftPage({ currentUser }) {
 
           <Card title="Đổi chỗ / Đổi vé nguyên tử (UC14 / T11)">
             <Space direction="vertical" style={{ width: '100%' }}>
+              <Space style={{ width: '100%' }}>
+                <Input
+                  placeholder="Tìm mã vé cần đổi (VD: VE-SE1-001)"
+                  value={exchangeSearchCode}
+                  onChange={(e) => setExchangeSearchCode(e.target.value)}
+                  style={{ width: 250 }}
+                />
+                <Button icon={<SearchOutlined />} onClick={() => loadData(exchangeSearchCode)}>
+                  Tìm vé
+                </Button>
+              </Space>
               <Select
                 style={{ width: '100%' }}
                 placeholder="Chọn vé cần đổi (DA_XUAT)"

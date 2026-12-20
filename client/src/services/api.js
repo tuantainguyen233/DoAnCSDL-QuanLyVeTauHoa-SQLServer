@@ -378,6 +378,9 @@ export const apiService = {
         };
         const { data } = await http.post('/holds', body);
         if (!data.success) return data;
+        if (data.data?.order && Array.isArray(data.data?.tickets)) {
+          return ok(data.data, data.message);
+        }
         const rows = Array.isArray(data.data) ? data.data : [data.data];
         const first = rows[0] || {};
         const order = {
@@ -390,17 +393,35 @@ export const apiService = {
           het_han_luc: first.het_han_luc,
           trang_thai: first.trang_thai || 'GIU_CHO'
         };
-        const tickets = rows.map((r, idx) => ({
-          id: r.ve_id || idx + 1,
-          ma_ve: r.ma_ve || `VE-${idx + 1}`,
-          ten_toa: mappedItems[idx]?.cho_ngoi_id ? 'Theo toa đã chọn' : 'Kèm người lớn',
-          so_cho: payload.items?.[idx]?.so_cho || '—',
-          ten_doi_tuong: DISCOUNT_GROUPS.find((d) => d.id === Number(mappedItems[idx]?.doi_tuong_id))?.ten_doi_tuong || '',
-          doi_tuong_id: mappedItems[idx]?.doi_tuong_id,
-          ho_ten_hk: mappedItems[idx]?.ho_ten_hk,
-          loai_giay_to: mappedItems[idx]?.loai_giay_to,
-          gia_ve: Number(r.gia_ve ?? 0)
-        }));
+        const hasTicketRows = rows.some((r) => r && r.ve_id);
+        const tickets = hasTicketRows
+          ? rows.map((r, idx) => ({
+              id: r.ve_id || idx + 1,
+              ma_ve: r.ma_ve || `VE-${idx + 1}`,
+              ten_toa: mappedItems[idx]?.cho_ngoi_id ? 'Theo toa đã chọn' : 'Kèm người lớn',
+              so_cho: payload.items?.[idx]?.so_cho || '—',
+              ten_doi_tuong:
+                DISCOUNT_GROUPS.find((d) => d.id === Number(mappedItems[idx]?.doi_tuong_id))?.ten_doi_tuong || '',
+              doi_tuong_id: mappedItems[idx]?.doi_tuong_id,
+              ho_ten_hk: mappedItems[idx]?.ho_ten_hk,
+              loai_giay_to: mappedItems[idx]?.loai_giay_to,
+              so_giay_to: mappedItems[idx]?.so_giay_to,
+              ngay_sinh_hk: mappedItems[idx]?.ngay_sinh_hk,
+              gia_ve: Number(r.gia_ve ?? 0)
+            }))
+          : mappedItems.map((m, idx) => ({
+              id: idx + 1,
+              ma_ve: `${order.ma_don || 'VE'}-${idx + 1}`,
+              ten_toa: payload.items?.[idx]?.ten_toa || (m.cho_ngoi_id ? 'Theo toa đã chọn' : 'Kèm người lớn'),
+              so_cho: payload.items?.[idx]?.so_cho || 'MIỄN VÉ',
+              ten_doi_tuong: DISCOUNT_GROUPS.find((d) => d.id === Number(m.doi_tuong_id))?.ten_doi_tuong || '',
+              doi_tuong_id: m.doi_tuong_id,
+              ho_ten_hk: m.ho_ten_hk,
+              loai_giay_to: m.loai_giay_to,
+              so_giay_to: m.so_giay_to,
+              ngay_sinh_hk: m.ngay_sinh_hk,
+              gia_ve: Number(payload.items?.[idx]?.gia_du_tinh ?? 0)
+            }));
         return ok({ order, tickets }, data.message);
       } catch (err) {
         return extractApiError(err);
@@ -690,24 +711,28 @@ export const apiService = {
         if (!data.success) return data;
         const rows = Array.isArray(data.data) ? data.data : [];
         const tickets = rows
-          .filter((r) => r.ve_id || r.id)
-          .map((r) => ({
-            id: r.ve_id || r.id,
-            ma_ve: r.ma_ve,
-            don_dat_ve_id: r.don_id || r.don_dat_ve_id,
-            chuyen_tau_id: r.chuyen_tau_id,
-            mac_tau: r.mac_tau || '—',
-            ten_ga_di: r.ten_ga_di || `Ga #${r.ga_di_id || ''}`,
-            ten_ga_den: r.ten_ga_den || `Ga #${r.ga_den_id || ''}`,
-            ga_di_id: r.ga_di_id,
-            ga_den_id: r.ga_den_id,
-            ten_toa: r.ten_toa || '—',
-            so_cho: r.so_cho || '—',
-            ho_ten_hk: r.ho_ten_hk,
-            ten_doi_tuong: r.ten_doi_tuong || '—',
-            gia_ve: Number(r.gia_ve || 0),
-            trang_thai: r.trang_thai_ve || r.trang_thai
-          }));
+          .filter((r) => r.ve_id || r.ma_ve)
+          .map((r) => {
+            const gaDiObj = STATIONS.find((s) => s.id === Number(r.ga_di_id));
+            const gaDenObj = STATIONS.find((s) => s.id === Number(r.ga_den_id));
+            return {
+              id: r.ve_id || r.id,
+              ma_ve: r.ma_ve,
+              don_dat_ve_id: r.don_id || r.don_dat_ve_id,
+              chuyen_tau_id: r.chuyen_tau_id,
+              mac_tau: r.mac_tau || (r.chuyen_tau_id ? `Chuyến #${r.chuyen_tau_id}` : '—'),
+              ten_ga_di: r.ten_ga_di || gaDiObj?.ten_ga || (r.ga_di_id ? `Ga #${r.ga_di_id}` : '—'),
+              ten_ga_den: r.ten_ga_den || gaDenObj?.ten_ga || (r.ga_den_id ? `Ga #${r.ga_den_id}` : '—'),
+              ga_di_id: r.ga_di_id,
+              ga_den_id: r.ga_den_id,
+              ten_toa: r.ten_toa || '—',
+              so_cho: r.so_cho || (r.cho_ngoi_id ? `#${r.cho_ngoi_id}` : '—'),
+              ho_ten_hk: r.ho_ten_hk,
+              ten_doi_tuong: r.ten_doi_tuong || '—',
+              gia_ve: Number(r.gia_ve || 0),
+              trang_thai: r.trang_thai_ve || r.trang_thai
+            };
+          });
         return ok({ orders: rows, tickets });
       } catch (err) {
         return extractApiError(err);
