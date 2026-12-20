@@ -3,7 +3,7 @@ const { mapSqlError } = require('../services/sqlErrorMapper');
 
 exports.createHold = async (req, res) => {
   try {
-    const { chuyen_tau_id, ga_di_id, ga_den_id, ho_ten_nguoi_dat, sdt_lien_he, email, kenh_ban, ca_ban_ve_id, danh_sach_ve_json } = req.body;
+    const { chuyen_tau_id, ga_di_id, ga_den_id, ho_ten_nguoi_dat, sdt_lien_he, email, kenh_ban, ca_ban_ve_id, hanh_khach_json, danh_sach_ve_json } = req.body;
     const pool = await getPool();
 
     // SP tự quản lý BEGIN TRAN / ROLLBACK và gọi sp_set_session_context từ @nguoi_thuc_hien_id
