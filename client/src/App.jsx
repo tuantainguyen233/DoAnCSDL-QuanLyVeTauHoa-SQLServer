@@ -1,15 +1,17 @@
 import { useState } from 'react';
-import { Badge, ConfigProvider, Layout, Menu, Select, Space, Tag, Typography } from 'antd';
+import { Badge, Button, ConfigProvider, Layout, Menu, Space, Tag, Typography } from 'antd';
 import {
   BarChartOutlined,
   CreditCardOutlined,
+  LoginOutlined,
+  LogoutOutlined,
   SearchOutlined,
   ShopOutlined,
   SolutionOutlined
 } from '@ant-design/icons';
-import { BrowserRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import { MOCK_USERS } from './data/mockData';
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { apiService } from './services/api';
+import LoginPage from './pages/LoginPage';
 import SearchAndSeatsPage from './pages/SearchAndSeatsPage';
 import CheckoutPage from './pages/CheckoutPage';
 import MyTicketsPage from './pages/MyTicketsPage';
@@ -19,35 +21,78 @@ import DashboardPage from './pages/DashboardPage';
 const { Header, Content, Footer } = Layout;
 const { Text } = Typography;
 
+const ROLE_COLOR = {
+  A01: 'red',
+  A02: 'purple',
+  A03: 'blue',
+  A04: 'green'
+};
+
+function readStoredUser() {
+  try {
+    const raw = localStorage.getItem('dsvn_user');
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
 function AppShell() {
   const navigate = useNavigate();
   const location = useLocation();
-  const [currentUser, setCurrentUser] = useState(MOCK_USERS[4]); // Mặc định khach_01 (A04 - Hành khách)
+  const [currentUser, setCurrentUser] = useState(readStoredUser);
   const [activeHold, setActiveHold] = useState(null);
 
-  const role = currentUser.vai_tro;
+  const handleAuthSuccess = ({ token, user }) => {
+    localStorage.setItem('dsvn_token', token);
+    localStorage.setItem('dsvn_user', JSON.stringify(user));
+    setCurrentUser(user);
+    if (user.vai_tro === 'A01' || user.vai_tro === 'A02') {
+      navigate('/dashboard');
+    } else if (user.vai_tro === 'A03') {
+      navigate('/counter');
+    } else {
+      navigate('/');
+    }
+  };
+
+  const handleLogout = () => {
+    localStorage.removeItem('dsvn_token');
+    localStorage.removeItem('dsvn_user');
+    setCurrentUser(null);
+    setActiveHold(null);
+    navigate('/login');
+  };
+
+  const role = currentUser?.vai_tro;
   const isStaff = role === 'A01' || role === 'A03';
-  const menuItems = [
-    { key: '/', icon: <SearchOutlined />, label: '1. Tìm chuyến & Ghế', roles: ['A01', 'A02', 'A03', 'A04'] },
-    {
-      key: '/checkout',
-      icon: <CreditCardOutlined />,
-      roles: ['A01', 'A03', 'A04'],
-      label: (
-        <Badge dot={Boolean(activeHold)}>
-          <span style={{ color: '#fff' }}>2. Giỏ vé & Thanh toán</span>
-        </Badge>
-      )
-    },
-    {
-      key: '/my-tickets',
-      icon: <SolutionOutlined />,
-      label: isStaff ? '3. Quản lý vé' : '3. Vé của tôi',
-      roles: ['A01', 'A03', 'A04']
-    },
-    { key: '/counter', icon: <ShopOutlined />, label: '4. Quầy & Ca bán vé', roles: ['A01', 'A03'] },
-    { key: '/dashboard', icon: <BarChartOutlined />, label: '5. Dashboard', roles: ['A01', 'A02'] }
-  ].filter((item) => item.roles.includes(role));
+
+  const menuItems = currentUser
+    ? [
+        { key: '/', icon: <SearchOutlined />, label: '1. Tìm chuyến & Ghế', roles: ['A01', 'A02', 'A03', 'A04'] },
+        {
+          key: '/checkout',
+          icon: <CreditCardOutlined />,
+          roles: ['A01', 'A03', 'A04'],
+          label: (
+            <Badge dot={Boolean(activeHold)}>
+              <span style={{ color: '#fff' }}>2. Giỏ vé & Thanh toán</span>
+            </Badge>
+          )
+        },
+        {
+          key: '/my-tickets',
+          icon: <SolutionOutlined />,
+          label: isStaff ? '3. Quản lý vé' : '3. Vé của tôi',
+          roles: ['A01', 'A03', 'A04']
+        },
+        { key: '/counter', icon: <ShopOutlined />, label: '4. Quầy & Ca bán vé', roles: ['A01', 'A03'] },
+        { key: '/dashboard', icon: <BarChartOutlined />, label: '5. Dashboard', roles: ['A01', 'A02'] }
+      ].filter((item) => item.roles.includes(role))
+    : [
+        { key: '/login', icon: <LoginOutlined />, label: 'Đăng nhập / Đăng ký' },
+        { key: '/search', icon: <SearchOutlined />, label: 'Tra cứu chuyến tàu' }
+      ];
 
   return (
     <Layout style={{ minHeight: '100vh' }}>
@@ -69,39 +114,69 @@ function AppShell() {
         />
 
         <Space>
-          <Text style={{ color: '#d9d9d9', fontSize: 12 }}>Vai trò test:</Text>
-          <Select
-            size="small"
-            style={{ width: 220 }}
-            value={currentUser.id}
-            onChange={(id) => {
-              const found = MOCK_USERS.find((u) => u.id === id);
-              if (found) setCurrentUser(found);
-            }}
-            options={MOCK_USERS.map((u) => ({ value: u.id, label: u.ho_ten }))}
-          />
+          {currentUser ? (
+            <>
+              <Tag color={ROLE_COLOR[currentUser.vai_tro] || 'default'}>{currentUser.vai_tro}</Tag>
+              <Text style={{ color: '#fff' }}>
+                {currentUser.ho_ten}
+                {currentUser.ga_cong_tac_id === 1 ? ' (Ga HN)' : currentUser.ga_cong_tac_id === 10 ? ' (Ga SG)' : ''}
+              </Text>
+              <Button size="small" icon={<LogoutOutlined />} onClick={handleLogout}>
+                Đăng xuất
+              </Button>
+            </>
+          ) : (
+            <Button type="primary" size="small" icon={<LoginOutlined />} onClick={() => navigate('/login')}>
+              Đăng nhập
+            </Button>
+          )}
         </Space>
       </Header>
 
       <Content style={{ padding: '20px 24px', maxWidth: 1360, width: '100%', margin: '0 auto' }}>
         <Routes>
+          <Route path="/login" element={<LoginPage onAuthSuccess={handleAuthSuccess} />} />
+          <Route
+            path="/search"
+            element={<SearchAndSeatsPage currentUser={currentUser} onHoldCreated={setActiveHold} />}
+          />
           <Route
             path="/"
-            element={<SearchAndSeatsPage currentUser={currentUser} onHoldCreated={setActiveHold} />}
+            element={
+              currentUser ? (
+                <SearchAndSeatsPage currentUser={currentUser} onHoldCreated={setActiveHold} />
+              ) : (
+                <Navigate to="/login" replace />
+              )
+            }
           />
           <Route
             path="/checkout"
             element={
-              <CheckoutPage
-                activeHold={activeHold}
-                currentUser={currentUser}
-                onPaymentSuccess={() => setActiveHold(null)}
-              />
+              currentUser ? (
+                <CheckoutPage
+                  activeHold={activeHold}
+                  currentUser={currentUser}
+                  onPaymentSuccess={() => setActiveHold(null)}
+                />
+              ) : (
+                <Navigate to="/login" replace />
+              )
             }
           />
-          <Route path="/my-tickets" element={<MyTicketsPage currentUser={currentUser} />} />
-          <Route path="/counter" element={<CounterShiftPage currentUser={currentUser} />} />
-          <Route path="/dashboard" element={<DashboardPage currentUser={currentUser} />} />
+          <Route
+            path="/my-tickets"
+            element={currentUser ? <MyTicketsPage currentUser={currentUser} /> : <Navigate to="/login" replace />}
+          />
+          <Route
+            path="/counter"
+            element={currentUser ? <CounterShiftPage currentUser={currentUser} /> : <Navigate to="/login" replace />}
+          />
+          <Route
+            path="/dashboard"
+            element={currentUser ? <DashboardPage currentUser={currentUser} /> : <Navigate to="/login" replace />}
+          />
+          <Route path="*" element={<Navigate to={currentUser ? '/' : '/login'} replace />} />
         </Routes>
       </Content>
 

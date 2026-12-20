@@ -191,6 +191,11 @@ export default function SearchAndSeatsPage({ currentUser, onHoldCreated }) {
   }, [cart, seatData, discountGroups]);
 
   const handleHoldSeats = async () => {
+    if (!currentUser) {
+      message.info('Vui lòng đăng nhập để giữ chỗ & thanh toán');
+      navigate('/login');
+      return;
+    }
     if (cart.length === 0) {
       message.warning('Vui lòng chọn ít nhất 1 chỗ ngồi');
       return;

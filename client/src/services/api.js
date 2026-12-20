@@ -52,36 +52,66 @@ function minutesBeforeDeparture(trip, thuTuGaDi) {
 export const apiService = {
   isMockMode: () => USE_MOCK,
 
-  // 1. POST /auth/login
+  // 1. POST /auth/login (kiểm tra ten_dang_nhap, mat_khau, trang_thai = 'HOAT_DONG' trên dbo.nguoi_dung)
   async login(payload) {
     if (!USE_MOCK) {
       const { data } = await http.post('/auth/login', payload);
       return data;
     }
     await delay();
-    const user = MOCK_USERS.find((u) => u.ten_dang_nhap === payload.ten_dang_nhap);
-    if (!user) return fail('ERR_UNAUTHORIZED', 'Sai tên đăng nhập hoặc mật khẩu');
-    return ok({ token: `mock-jwt-${user.vai_tro}`, user });
+    const user = MOCK_USERS.find((u) => u.ten_dang_nhap === payload.ten_dang_nhap?.trim());
+    if (!user || (payload.mat_khau && payload.mat_khau !== user.mat_khau_demo)) {
+      return fail('ERR_UNAUTHORIZED', 'Sai tên đăng nhập hoặc mật khẩu');
+    }
+    if (user.trang_thai === 'KHOA') {
+      return fail('ERR_ACCOUNT_LOCKED', 'Tài khoản này đã bị khóa (trang_thai = KHOA)');
+    }
+    const { mat_khau_demo: _hidden, ...safeUser } = user;
+    return ok({ token: `mock-jwt-${user.vai_tro}-${user.id}`, user: safeUser }, 'Đăng nhập thành công');
   },
 
-  // 2. POST /auth/register
+  // 2. POST /auth/register (đăng ký khách hàng A04 mới, kiểm tra trùng ten_dang_nhap / sdt / email)
   async register(payload) {
     if (!USE_MOCK) {
       const { data } = await http.post('/auth/register', payload);
       return data;
     }
     await delay();
+    const username = payload.ten_dang_nhap?.trim();
+    const phone = payload.sdt?.trim() || null;
+    const email = payload.email?.trim() || null;
+
+    if (!username || !payload.mat_khau || !payload.ho_ten?.trim()) {
+      return fail('ERR_VALIDATION', 'Vui lòng nhập đầy đủ tên đăng nhập, mật khẩu và họ tên');
+    }
+    if (phone && !/^0\d{9}$/.test(phone)) {
+      return fail('ERR_INVALID_PHONE', 'Số điện thoại phải gồm đúng 10 chữ số bắt đầu bằng 0');
+    }
+    if (MOCK_USERS.some((u) => u.ten_dang_nhap === username)) {
+      return fail('ERR_DUPLICATE_USERNAME', 'Tên đăng nhập đã tồn tại trong dbo.nguoi_dung');
+    }
+    if (phone && MOCK_USERS.some((u) => u.sdt === phone)) {
+      return fail('ERR_DUPLICATE_PHONE', 'Số điện thoại đã được sử dụng');
+    }
+    if (email && MOCK_USERS.some((u) => u.email === email)) {
+      return fail('ERR_DUPLICATE_EMAIL', 'Email đã được sử dụng');
+    }
+
     const newUser = {
       id: MOCK_USERS.length + 1,
-      ten_dang_nhap: payload.ten_dang_nhap,
-      ho_ten: payload.ho_ten,
+      ten_dang_nhap: username,
+      mat_khau_demo: payload.mat_khau,
+      ho_ten: payload.ho_ten.trim(),
       vai_tro: 'A04',
-      sdt: payload.sdt,
-      email: payload.email,
-      ga_cong_tac_id: null
+      vai_tro_ten: 'Hành khách',
+      sdt: phone,
+      email,
+      ga_cong_tac_id: null,
+      trang_thai: 'HOAT_DONG'
     };
     MOCK_USERS.push(newUser);
-    return ok({ token: 'mock-jwt-A04', user: newUser }, 'Đăng ký tài khoản thành công');
+    const { mat_khau_demo: _hidden, ...safeUser } = newUser;
+    return ok({ token: `mock-jwt-A04-${newUser.id}`, user: safeUser }, 'Đăng ký tài khoản hành khách (A04) thành công');
   },
 
   // 3. GET /stations

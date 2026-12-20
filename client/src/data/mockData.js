@@ -175,14 +175,14 @@ export const TRIPS = [
   }
 ];
 
-// Đúng 6 người dùng trong dbo.nguoi_dung của 00_shared_dev_setup.sql
+// Đúng 6 người dùng trong dbo.nguoi_dung của 00_shared_dev_setup.sql (mật khẩu demo: 123456)
 export const MOCK_USERS = [
-  { id: 1, ten_dang_nhap: 'admin_01', ho_ten: 'Nguyễn Văn An (A01)', vai_tro: 'A01', sdt: '0901000001', email: 'admin@dsvn-demo.vn', ga_cong_tac_id: null },
-  { id: 2, ten_dang_nhap: 'dieudo_01', ho_ten: 'Trần Thị Bình (A02)', vai_tro: 'A02', sdt: '0901000002', email: null, ga_cong_tac_id: null },
-  { id: 3, ten_dang_nhap: 'nv_banve_hn', ho_ten: 'Lê Minh Tuấn – Quầy HN (A03)', vai_tro: 'A03', sdt: '0901000003', email: 'tuan.hn@dsvn-demo.vn', ga_cong_tac_id: 1 },
-  { id: 4, ten_dang_nhap: 'nv_banve_sg', ho_ten: 'Phạm Ngọc Hân – Quầy SG (A03)', vai_tro: 'A03', sdt: '0901000004', email: 'han.sg@dsvn-demo.vn', ga_cong_tac_id: 10 },
-  { id: 5, ten_dang_nhap: 'khach_01', ho_ten: 'Nguyễn Minh Đức (A04)', vai_tro: 'A04', sdt: '0912345678', email: 'duc.sv@demo.edu.vn', ga_cong_tac_id: null },
-  { id: 6, ten_dang_nhap: 'khach_02', ho_ten: 'Hoàng Thị Mai Anh (A04)', vai_tro: 'A04', sdt: '0987654321', email: 'maianh@demo.vn', ga_cong_tac_id: null }
+  { id: 1, ten_dang_nhap: 'admin_01', mat_khau_demo: '123456', ho_ten: 'Nguyễn Văn An', vai_tro: 'A01', vai_tro_ten: 'Quản trị viên hệ thống', sdt: '0901000001', email: 'admin@dsvn-demo.vn', ga_cong_tac_id: null, trang_thai: 'HOAT_DONG' },
+  { id: 2, ten_dang_nhap: 'dieudo_01', mat_khau_demo: '123456', ho_ten: 'Trần Thị Bình', vai_tro: 'A02', vai_tro_ten: 'Nhân viên điều hành tàu', sdt: '0901000002', email: null, ga_cong_tac_id: null, trang_thai: 'HOAT_DONG' },
+  { id: 3, ten_dang_nhap: 'nv_banve_hn', mat_khau_demo: '123456', ho_ten: 'Lê Minh Tuấn', vai_tro: 'A03', vai_tro_ten: 'Nhân viên bán & soát vé (Ga Hà Nội)', sdt: '0901000003', email: 'tuan.hn@dsvn-demo.vn', ga_cong_tac_id: 1, trang_thai: 'HOAT_DONG' },
+  { id: 4, ten_dang_nhap: 'nv_banve_sg', mat_khau_demo: '123456', ho_ten: 'Phạm Ngọc Hân', vai_tro: 'A03', vai_tro_ten: 'Nhân viên bán & soát vé (Ga Sài Gòn)', sdt: '0901000004', email: 'han.sg@dsvn-demo.vn', ga_cong_tac_id: 10, trang_thai: 'HOAT_DONG' },
+  { id: 5, ten_dang_nhap: 'khach_01', mat_khau_demo: '123456', ho_ten: 'Nguyễn Minh Đức', vai_tro: 'A04', vai_tro_ten: 'Hành khách', sdt: '0912345678', email: 'duc.sv@demo.edu.vn', ga_cong_tac_id: null, trang_thai: 'HOAT_DONG' },
+  { id: 6, ten_dang_nhap: 'khach_02', mat_khau_demo: '123456', ho_ten: 'Hoàng Thị Mai Anh', vai_tro: 'A04', vai_tro_ten: 'Hành khách', sdt: '0987654321', email: 'maianh@demo.vn', ga_cong_tac_id: null, trang_thai: 'HOAT_DONG' }
 ];
 
 // Tính giá gốc & giá thực thu đúng chuẩn BR08
