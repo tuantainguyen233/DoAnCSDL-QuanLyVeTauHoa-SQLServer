@@ -14,7 +14,7 @@ import {
 } from '../data/mockData';
 
 const USE_MOCK = import.meta.env.VITE_USE_MOCK !== 'false';
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000/api';
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api';
 
 const http = axios.create({
   baseURL: API_BASE_URL,
@@ -37,10 +37,17 @@ function fail(errorCode, message) {
   return { success: false, data: null, error_code: errorCode, message };
 }
 
+function extractApiError(err) {
+  if (err?.response?.data) {
+    return err.response.data;
+  }
+  return fail('ERR_NETWORK', err?.message || 'Không thể kết nối tới Backend ExpressJS');
+}
+
 const delay = (ms = 180) => new Promise((resolve) => setTimeout(resolve, ms));
 
-function hasCounterOrAdminRole(role) {
-  return !role || role === 'A03' || role === 'A01';
+function hasCounterRole(role) {
+  return !role || role === 'A03';
 }
 
 function minutesBeforeDeparture(trip, thuTuGaDi) {
@@ -52,29 +59,44 @@ function minutesBeforeDeparture(trip, thuTuGaDi) {
 export const apiService = {
   isMockMode: () => USE_MOCK,
 
-  // 1. POST /auth/login (kiểm tra ten_dang_nhap, mat_khau, trang_thai = 'HOAT_DONG' trên dbo.nguoi_dung)
+  // 1. POST /auth/login
   async login(payload) {
     if (!USE_MOCK) {
-      const { data } = await http.post('/auth/login', payload);
-      return data;
+      try {
+        const { data } = await http.post('/auth/login', payload);
+        return data;
+      } catch (err) {
+        return extractApiError(err);
+      }
     }
     await delay();
     const user = MOCK_USERS.find((u) => u.ten_dang_nhap === payload.ten_dang_nhap?.trim());
     if (!user || (payload.mat_khau && payload.mat_khau !== user.mat_khau_demo)) {
-      return fail('ERR_UNAUTHORIZED', 'Sai tên đăng nhập hoặc mật khẩu');
+      return fail('ERR_LOGIN_FAILED', 'Sai tên đăng nhập hoặc mật khẩu');
     }
     if (user.trang_thai === 'KHOA') {
-      return fail('ERR_ACCOUNT_LOCKED', 'Tài khoản này đã bị khóa (trang_thai = KHOA)');
+      return fail('ERR_LOGIN_FAILED', 'Tài khoản này đã bị khóa (trang_thai = KHOA)');
     }
     const { mat_khau_demo: _hidden, ...safeUser } = user;
     return ok({ token: `mock-jwt-${user.vai_tro}-${user.id}`, user: safeUser }, 'Đăng nhập thành công');
   },
 
-  // 2. POST /auth/register (đăng ký khách hàng A04 mới, kiểm tra trùng ten_dang_nhap / sdt / email)
+  // 2. POST /auth/register (authController.register trả user mới; tự login lấy JWT nếu backend chưa kèm token)
   async register(payload) {
     if (!USE_MOCK) {
-      const { data } = await http.post('/auth/register', payload);
-      return data;
+      try {
+        const { data } = await http.post('/auth/register', payload);
+        if (data.success && !data.data?.token) {
+          const loginRes = await this.login({
+            ten_dang_nhap: payload.ten_dang_nhap,
+            mat_khau: payload.mat_khau
+          });
+          if (loginRes.success) return loginRes;
+        }
+        return data;
+      } catch (err) {
+        return extractApiError(err);
+      }
     }
     await delay();
     const username = payload.ten_dang_nhap?.trim();
@@ -88,13 +110,13 @@ export const apiService = {
       return fail('ERR_INVALID_PHONE', 'Số điện thoại phải gồm đúng 10 chữ số bắt đầu bằng 0');
     }
     if (MOCK_USERS.some((u) => u.ten_dang_nhap === username)) {
-      return fail('ERR_DUPLICATE_USERNAME', 'Tên đăng nhập đã tồn tại trong dbo.nguoi_dung');
+      return fail('ERR_DUPLICATE_DATA', 'Tên đăng nhập đã tồn tại trong dbo.nguoi_dung');
     }
     if (phone && MOCK_USERS.some((u) => u.sdt === phone)) {
-      return fail('ERR_DUPLICATE_PHONE', 'Số điện thoại đã được sử dụng');
+      return fail('ERR_DUPLICATE_DATA', 'Số điện thoại đã được sử dụng');
     }
     if (email && MOCK_USERS.some((u) => u.email === email)) {
-      return fail('ERR_DUPLICATE_EMAIL', 'Email đã được sử dụng');
+      return fail('ERR_DUPLICATE_DATA', 'Email đã được sử dụng');
     }
 
     const newUser = {
@@ -117,8 +139,19 @@ export const apiService = {
   // 3. GET /stations
   async getStations() {
     if (!USE_MOCK) {
-      const { data } = await http.get('/stations');
-      return data;
+      try {
+        const { data } = await http.get('/stations');
+        if (!data.success) return data;
+        const stations = Array.isArray(data.data) ? data.data : data.data?.stations || STATIONS;
+        return ok({
+          stations,
+          discountGroups: DISCOUNT_GROUPS,
+          documentTypes: DOCUMENT_TYPES,
+          paymentMethods: PAYMENT_METHODS
+        });
+      } catch (err) {
+        return extractApiError(err);
+      }
     }
     await delay(100);
     return ok({
@@ -129,11 +162,24 @@ export const apiService = {
     });
   },
 
-  // 4. GET /trips/search
+  // 4. GET /trips/search (tripController trả gio_roi_ga_di, gio_den_ga_den)
   async searchTrips({ ga_di_id, ga_den_id, ngay_di }) {
     if (!USE_MOCK) {
-      const { data } = await http.get('/trips/search', { params: { ga_di_id, ga_den_id, ngay_di } });
-      return data;
+      try {
+        const { data } = await http.get('/trips/search', {
+          params: { ga_di_id, ga_den_id, ngay_di }
+        });
+        if (!data.success) return data;
+        const normalized = (data.data || []).map((row) => ({
+          ...row,
+          gio_di: row.gio_roi_ga_di || row.gio_di,
+          gio_den: row.gio_den_ga_den || row.gio_den,
+          ten_tuyen: row.ten_tuyen || `Chuyến ${row.mac_tau}`
+        }));
+        return ok(normalized);
+      } catch (err) {
+        return extractApiError(err);
+      }
     }
     await delay();
     cleanupExpiredMockHolds();
@@ -169,7 +215,7 @@ export const apiService = {
         gia_thap_nhat: calculateTicketPrice({
           kmDi: stopDi.km_tich_luy,
           kmDen: stopDen.km_tich_luy,
-          donGiaKm: 800, // NMDH = 800đ/km theo phien_ban_gia SQL
+          donGiaKm: 800,
           heSoTang: 1.0,
           tyLeGiam: 0
         }).giaVe
@@ -178,11 +224,57 @@ export const apiService = {
     return ok(results);
   },
 
-  // 5. GET /trips/:id/seats
-  async getTripSeats(tripId, { ga_di_id, ga_den_id }) {
+  // 5. GET /trips/:id/seats (sp_tim_cho_trong trả bảng phẳng -> gom lại theo toa_xe_id cho SeatMapGrid)
+  async getTripSeats(tripId, { ga_di_id, ga_den_id, tripMeta }) {
     if (!USE_MOCK) {
-      const { data } = await http.get(`/trips/${tripId}/seats`, { params: { ga_di_id, ga_den_id } });
-      return data;
+      try {
+        const { data } = await http.get(`/trips/${tripId}/seats`, {
+          params: { ga_di_id, ga_den_id }
+        });
+        if (!data.success) return data;
+        const rows = Array.isArray(data.data) ? data.data : [];
+        const coachMap = new Map();
+        for (const r of rows) {
+          if (!coachMap.has(r.toa_xe_id)) {
+            coachMap.set(r.toa_xe_id, {
+              id: r.toa_xe_id,
+              ma_toa: r.ma_toa,
+              ten_toa: r.ten_toa,
+              ma_hang: r.ma_hang,
+              ten_hang: r.ten_hang,
+              so_thu_tu_toa: r.so_thu_tu_toa,
+              don_gia_km: r.so_km ? Math.round((r.gia_tam_tinh_nguoi_lon || 0) / (r.so_km * (r.he_so_tang || 1))) : 0,
+              seats: []
+            });
+          }
+          coachMap.get(r.toa_xe_id).seats.push({
+            id: r.cho_ngoi_id,
+            toa_xe_id: r.toa_xe_id,
+            so_cho: r.so_cho,
+            so_khoang: r.so_khoang,
+            tang_giuong: r.tang_giuong,
+            he_so_tang: Number(r.he_so_tang || 1),
+            tinh_trang: r.trang_thai_cho === 'DA_GIU' ? 'GIU_CHO' : r.trang_thai_cho,
+            gia_du_kien: Number(r.gia_tam_tinh_nguoi_lon || 0),
+            so_km: r.so_km
+          });
+        }
+        return ok({
+          trip: {
+            id: Number(tripId),
+            mac_tau: tripMeta?.mac_tau || `Chuyến #${tripId}`,
+            ten_tuyen: tripMeta?.ten_tuyen || '',
+            gio_den_ga_di: tripMeta?.gio_den_ga_di || null,
+            gio_di: tripMeta?.gio_di || null,
+            gio_den: tripMeta?.gio_den || null,
+            km_di: 0,
+            km_den: rows[0]?.so_km || tripMeta?.cu_ly_km || 0
+          },
+          coaches: Array.from(coachMap.values())
+        });
+      } catch (err) {
+        return extractApiError(err);
+      }
     }
     await delay();
     cleanupExpiredMockHolds();
@@ -260,11 +352,59 @@ export const apiService = {
     });
   },
 
-  // 6. POST /holds (sp_tao_giu_cho: kenh_ban = 'ONLINE' | 'TAI_QUAY', BR05, BR09)
+  // 6. POST /holds (bookingController dùng danh_sach_ve_json; sp_tao_giu_cho dùng hanh_khach_json)
   async createHold(payload) {
     if (!USE_MOCK) {
-      const { data } = await http.post('/holds', payload);
-      return data;
+      try {
+        const mappedItems = (payload.items || []).map((item) => ({
+          cho_ngoi_id: item.cho_ngoi_id,
+          doi_tuong_id: item.doi_tuong_id,
+          ho_ten_hk: item.ho_ten_hk?.trim() || `Hành khách ${item.so_cho || 'đi kèm'}`,
+          loai_giay_to: item.loai_giay_to || (Number(item.doi_tuong_id) === 5 ? 'GIAY_KHAI_SINH' : 'CCCD'),
+          so_giay_to: item.so_giay_to || null,
+          ngay_sinh_hk: item.ngay_sinh_hk || null
+        }));
+        const body = {
+          chuyen_tau_id: payload.chuyen_tau_id,
+          ga_di_id: payload.ga_di_id,
+          ga_den_id: payload.ga_den_id,
+          ho_ten_nguoi_dat: payload.ho_ten_nguoi_dat,
+          sdt_lien_he: payload.sdt_lien_he,
+          email: payload.email || null,
+          kenh_ban: payload.kenh_ban || 'ONLINE',
+          ca_ban_ve_id: payload.ca_ban_ve_id || null,
+          danh_sach_ve_json: mappedItems,
+          hanh_khach_json: mappedItems
+        };
+        const { data } = await http.post('/holds', body);
+        if (!data.success) return data;
+        const rows = Array.isArray(data.data) ? data.data : [data.data];
+        const first = rows[0] || {};
+        const order = {
+          id: first.don_dat_ve_id || first.id,
+          ma_don: first.ma_don,
+          ho_ten_nguoi_dat: payload.ho_ten_nguoi_dat,
+          sdt_lien_he: payload.sdt_lien_he,
+          kenh_ban: first.kenh_ban || payload.kenh_ban,
+          tong_tien: Number(first.tong_tien || 0),
+          het_han_luc: first.het_han_luc,
+          trang_thai: first.trang_thai || 'GIU_CHO'
+        };
+        const tickets = rows.map((r, idx) => ({
+          id: r.ve_id || idx + 1,
+          ma_ve: r.ma_ve || `VE-${idx + 1}`,
+          ten_toa: mappedItems[idx]?.cho_ngoi_id ? 'Theo toa đã chọn' : 'Kèm người lớn',
+          so_cho: payload.items?.[idx]?.so_cho || '—',
+          ten_doi_tuong: DISCOUNT_GROUPS.find((d) => d.id === Number(mappedItems[idx]?.doi_tuong_id))?.ten_doi_tuong || '',
+          doi_tuong_id: mappedItems[idx]?.doi_tuong_id,
+          ho_ten_hk: mappedItems[idx]?.ho_ten_hk,
+          loai_giay_to: mappedItems[idx]?.loai_giay_to,
+          gia_ve: Number(r.gia_ve ?? 0)
+        }));
+        return ok({ order, tickets }, data.message);
+      } catch (err) {
+        return extractApiError(err);
+      }
     }
     await delay();
     cleanupExpiredMockHolds();
@@ -432,17 +572,41 @@ export const apiService = {
     return ok({ order, tickets: createdTickets }, 'Giữ chỗ thành công (hiệu lực 10 phút)');
   },
 
-  // 7. POST /payments (sp_xac_nhan_thanh_toan: don_dat_ve -> DA_THANH_TOAN, ve -> DA_XUAT, thanh_toan)
-  async confirmPayment({ don_dat_ve_id, phuong_thuc, request_key, ca_ban_ve_id, items_passenger_info }) {
+  // 7. POST /payments (bookingController dùng don_id, phuong_thuc, ca_id + header Idempotency-Key)
+  async confirmPayment({ don_dat_ve_id, phuong_thuc, request_key, ca_ban_ve_id, items_passenger_info, ma_don, tong_tien }) {
     if (!USE_MOCK) {
-      const { data } = await http.post('/payments', {
-        don_dat_ve_id,
-        phuong_thuc,
-        request_key,
-        ca_ban_ve_id,
-        items_passenger_info
-      });
-      return data;
+      try {
+        const { data } = await http.post(
+          '/payments',
+          {
+            don_id: don_dat_ve_id,
+            phuong_thuc,
+            request_key,
+            ca_id: ca_ban_ve_id || null
+          },
+          {
+            headers: {
+              'Idempotency-Key': request_key
+            }
+          }
+        );
+        if (!data.success) return data;
+        const first = Array.isArray(data.data) ? data.data[0] || {} : data.data || {};
+        return ok(
+          {
+            order: {
+              id: don_dat_ve_id,
+              ma_don: first.ma_don || ma_don || `DDV-${don_dat_ve_id}`,
+              tong_tien: Number(first.so_tien ?? tong_tien ?? 0),
+              request_key
+            },
+            tickets: data.data
+          },
+          data.message
+        );
+      } catch (err) {
+        return extractApiError(err);
+      }
     }
     await delay();
 
@@ -518,11 +682,36 @@ export const apiService = {
     );
   },
 
-  // 8. GET /orders/my
+  // 8. GET /orders/my (chuẩn hóa kết quả từ bookingController.getMyOrders)
   async getMyOrders({ ma_ve, sdt_lien_he, actor_id, actor_role } = {}) {
     if (!USE_MOCK) {
-      const { data } = await http.get('/orders/my', { params: { ma_ve, sdt_lien_he } });
-      return data;
+      try {
+        const { data } = await http.get('/orders/my', { params: { ma_ve } });
+        if (!data.success) return data;
+        const rows = Array.isArray(data.data) ? data.data : [];
+        const tickets = rows
+          .filter((r) => r.ve_id || r.id)
+          .map((r) => ({
+            id: r.ve_id || r.id,
+            ma_ve: r.ma_ve,
+            don_dat_ve_id: r.don_id || r.don_dat_ve_id,
+            chuyen_tau_id: r.chuyen_tau_id,
+            mac_tau: r.mac_tau || '—',
+            ten_ga_di: r.ten_ga_di || `Ga #${r.ga_di_id || ''}`,
+            ten_ga_den: r.ten_ga_den || `Ga #${r.ga_den_id || ''}`,
+            ga_di_id: r.ga_di_id,
+            ga_den_id: r.ga_den_id,
+            ten_toa: r.ten_toa || '—',
+            so_cho: r.so_cho || '—',
+            ho_ten_hk: r.ho_ten_hk,
+            ten_doi_tuong: r.ten_doi_tuong || '—',
+            gia_ve: Number(r.gia_ve || 0),
+            trang_thai: r.trang_thai_ve || r.trang_thai
+          }));
+        return ok({ orders: rows, tickets });
+      } catch (err) {
+        return extractApiError(err);
+      }
     }
     await delay(120);
     cleanupExpiredMockHolds();
@@ -550,11 +739,25 @@ export const apiService = {
     });
   },
 
-  // 9. POST /refunds
+  // 9. POST /refunds (operationController dùng ve_id, ly_do, ca_id)
   async refundTicket({ ve_id, ly_do, ca_ban_ve_id, actor_id }) {
     if (!USE_MOCK) {
-      const { data } = await http.post('/refunds', { ve_id, ly_do, ca_ban_ve_id });
-      return data;
+      try {
+        const { data } = await http.post('/refunds', {
+          ve_id,
+          ly_do,
+          ca_id: ca_ban_ve_id || null
+        });
+        if (!data.success) return data;
+        const first = Array.isArray(data.data) ? data.data[0] || {} : data.data || {};
+        return ok({
+          ticket: first,
+          phi_phat: Number(first.phi_phat || 0),
+          tien_hoan_tra: Number(first.tien_hoan_tra || 0)
+        }, data.message);
+      } catch (err) {
+        return extractApiError(err);
+      }
     }
     await delay();
     const ticket = mockStore.tickets.find((t) => t.id === Number(ve_id));
@@ -608,15 +811,39 @@ export const apiService = {
     return ok({ ticket, phi_phat: phiPhat, tien_hoan_tra: tienHoanTra }, `Hoàn vé thành công (phí ${feeRate * 100}%)`);
   },
 
-  // 10. POST /exchanges
-  async exchangeTicket({ ve_cu_id, cho_ngoi_moi_id, ca_ban_ve_id, actor_role, actor_id }) {
+  // 10. POST /exchanges (operationController nhận chuyen_tau_moi_id, cho_ngoi_moi_id, ga_di_moi_id, ga_den_moi_id, ca_id)
+  async exchangeTicket({
+    ve_cu_id,
+    chuyen_tau_moi_id,
+    cho_ngoi_moi_id,
+    ga_di_moi_id,
+    ga_den_moi_id,
+    ca_ban_ve_id,
+    ly_do,
+    actor_role,
+    actor_id
+  }) {
     if (!USE_MOCK) {
-      const { data } = await http.post('/exchanges', { ve_cu_id, cho_ngoi_moi_id, ca_ban_ve_id });
-      return data;
+      try {
+        const { data } = await http.post('/exchanges', {
+          ve_cu_id,
+          chuyen_tau_moi_id,
+          cho_ngoi_moi_id,
+          ga_di_moi_id,
+          ga_den_moi_id,
+          ca_id: ca_ban_ve_id || null,
+          ly_do: ly_do || 'Đổi chỗ tại quầy'
+        });
+        if (!data.success) return data;
+        const first = Array.isArray(data.data) ? data.data[0] || {} : data.data || {};
+        return ok({ tien_chenh_lech: Number(first.tien_chenh_lech || 0), raw: data.data }, data.message);
+      } catch (err) {
+        return extractApiError(err);
+      }
     }
     await delay();
-    if (!hasCounterOrAdminRole(actor_role)) {
-      return fail('ERR_FORBIDDEN', 'Chỉ Nhân viên bán & soát vé (A03) hoặc Quản trị (A01) mới được đổi vé tại quầy');
+    if (!hasCounterRole(actor_role)) {
+      return fail('ERR_FORBIDDEN', 'Chỉ Nhân viên bán & soát vé (A03) mới được đổi vé tại quầy');
     }
     const oldTicket = mockStore.tickets.find((t) => t.id === Number(ve_cu_id));
     if (!oldTicket) return fail('ERR_NOT_FOUND', 'Không tìm thấy vé cần đổi');
@@ -730,12 +957,16 @@ export const apiService = {
   // 11. POST /checkin
   async checkinTicket({ ma_ve, actor_role }) {
     if (!USE_MOCK) {
-      const { data } = await http.post('/checkin', { ma_ve });
-      return data;
+      try {
+        const { data } = await http.post('/checkin', { ma_ve });
+        return data;
+      } catch (err) {
+        return extractApiError(err);
+      }
     }
     await delay();
-    if (!hasCounterOrAdminRole(actor_role)) {
-      return fail('ERR_FORBIDDEN', 'Chỉ Nhân viên bán & soát vé (A03) hoặc Quản trị (A01) mới được soát vé lên tàu');
+    if (!hasCounterRole(actor_role)) {
+      return fail('ERR_FORBIDDEN', 'Chỉ Nhân viên bán & soát vé (A03) mới được soát vé lên tàu');
     }
     const ticket = mockStore.tickets.find((t) => t.ma_ve.toLowerCase() === ma_ve.trim().toLowerCase());
     if (!ticket) return fail('ERR_NOT_FOUND', 'Không tìm thấy mã vé');
@@ -750,18 +981,22 @@ export const apiService = {
     return ok(ticket, 'Soát vé thành công! Mời hành khách lên tàu.');
   },
 
-  // 12. POST /shifts/open
-  async openShift({ nhan_vien_id = 3, tien_dau_ca = 0, actor_role }) {
+  // 12. POST /shifts/open (operationController nhận ga_id, tien_dau_ca)
+  async openShift({ nhan_vien_id = 3, ga_id = 1, tien_dau_ca = 0, actor_role }) {
     if (!USE_MOCK) {
-      const { data } = await http.post('/shifts/open', { nhan_vien_id, tien_dau_ca });
-      return data;
+      try {
+        const { data } = await http.post('/shifts/open', { ga_id, tien_dau_ca });
+        return data;
+      } catch (err) {
+        return extractApiError(err);
+      }
     }
     await delay();
-    if (!hasCounterOrAdminRole(actor_role)) {
-      return fail('ERR_FORBIDDEN', 'Chỉ Nhân viên bán & soát vé (A03) hoặc Quản trị (A01) mới có quyền mở ca bán vé');
+    if (!hasCounterRole(actor_role)) {
+      return fail('ERR_FORBIDDEN', 'Chỉ Nhân viên bán & soát vé (A03) mới có quyền mở ca bán vé');
     }
     const staff = MOCK_USERS.find((u) => u.id === Number(nhan_vien_id)) || MOCK_USERS[2];
-    const gaObj = STATIONS.find((s) => s.id === (staff.ga_cong_tac_id || 1)) || STATIONS[0];
+    const gaObj = STATIONS.find((s) => s.id === (ga_id || staff.ga_cong_tac_id || 1)) || STATIONS[0];
     const existing = mockStore.shifts.find((s) => s.nhan_vien_id === staff.id && s.trang_thai === 'DANG_MO');
     if (existing) {
       return fail('ERR_CA_DANG_MO', 'Mỗi nhân viên chỉ được mở tối đa 01 ca tại một thời điểm (BR14)');
@@ -789,12 +1024,18 @@ export const apiService = {
   // 13. POST /shifts/close
   async closeShift({ ca_id, tien_kiem_dem, actor_role }) {
     if (!USE_MOCK) {
-      const { data } = await http.post('/shifts/close', { ca_id, tien_kiem_dem });
-      return data;
+      try {
+        const { data } = await http.post('/shifts/close', { ca_id, tien_kiem_dem });
+        if (!data.success) return data;
+        const first = Array.isArray(data.data) ? data.data[0] || {} : data.data || {};
+        return ok({ shift: first, ky_vong: Number(first.tien_ky_vong || 0) }, data.message);
+      } catch (err) {
+        return extractApiError(err);
+      }
     }
     await delay();
-    if (!hasCounterOrAdminRole(actor_role)) {
-      return fail('ERR_FORBIDDEN', 'Chỉ Nhân viên bán & soát vé (A03) hoặc Quản trị (A01) mới có quyền đóng ca bán vé');
+    if (!hasCounterRole(actor_role)) {
+      return fail('ERR_FORBIDDEN', 'Chỉ Nhân viên bán & soát vé (A03) mới có quyền đóng ca bán vé');
     }
     const shift = mockStore.shifts.find((s) => s.id === Number(ca_id) && s.trang_thai === 'DANG_MO');
     if (!shift) return fail('ERR_KHONG_CO_CA_MO', 'Không tìm thấy ca đang mở');
@@ -807,14 +1048,45 @@ export const apiService = {
   },
 
   async getShifts() {
+    if (!USE_MOCK) {
+      return ok([]);
+    }
     return ok(mockStore.shifts);
   },
 
-  // 14. GET /reports (Doanh thu ròng BR13 & Tỷ lệ lấp đầy từng đoạn [u -> u+1])
+  // 14. GET /reports (operationController trả { doanh_thu, lap_day_doan } từ 2 Views)
   async getReports(tripId = 1, actor_role) {
     if (!USE_MOCK) {
-      const { data } = await http.get('/reports', { params: { tripId } });
-      return data;
+      try {
+        const { data } = await http.get('/reports');
+        if (!data.success) return data;
+        const dtRows = data.data?.doanh_thu || [];
+        const ldRows = data.data?.lap_day_doan || [];
+        const tongThanhToan = dtRows.reduce((s, r) => s + Number(r.tong_thanh_toan || 0), 0);
+        const chenhLech = dtRows.reduce((s, r) => s + Number(r.tien_chenh_lech || 0), 0);
+        const tongHoan = dtRows.reduce((s, r) => s + Number(r.tien_hoan_tra || 0), 0);
+        const doanhThuRong = dtRows.reduce((s, r) => s + Number(r.doanh_thu_rong || 0), 0);
+        return ok({
+          summary: {
+            tong_thanh_toan: tongThanhToan,
+            chenh_lech_doi_ve: chenhLech,
+            tong_hoan_tra: tongHoan,
+            doanh_thu_rong: doanhThuRong,
+            tong_ve_hieu_luc: dtRows.reduce((s, r) => s + Number(r.so_ve || 0), 0)
+          },
+          segmentStats: ldRows.map((r) => ({
+            thu_tu_doan: r.thu_tu_doan,
+            chang: r.chang || `${r.ga_di || ''} → ${r.ga_den || ''}`,
+            so_cho_da_giu_ban: Number(r.so_cho_da_giu_ban || r.so_cho_da_ban || 0),
+            tong_cho: Number(r.tong_cho || 0),
+            ty_le_lap_day: Number(r.ty_le_lap_day || 0)
+          })),
+          byTrain: dtRows,
+          trips: []
+        });
+      } catch (err) {
+        return extractApiError(err);
+      }
     }
     await delay();
     if (actor_role && actor_role !== 'A01' && actor_role !== 'A02') {

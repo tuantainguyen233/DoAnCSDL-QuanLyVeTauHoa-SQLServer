@@ -26,7 +26,7 @@ const { Title, Text } = Typography;
 
 export default function CounterShiftPage({ currentUser }) {
   const navigate = useNavigate();
-  const hasAccess = currentUser?.vai_tro === 'A03' || currentUser?.vai_tro === 'A01';
+  const hasAccess = currentUser?.vai_tro === 'A03';
   const isCounterStaff = currentUser?.vai_tro === 'A03';
   const [shifts, setShifts] = useState([]);
   const [tickets, setTickets] = useState([]);
@@ -75,6 +75,7 @@ export default function CounterShiftPage({ currentUser }) {
   const handleOpenShift = async () => {
     const res = await apiService.openShift({
       nhan_vien_id: isCounterStaff ? currentUser.id : 3,
+      ga_id: currentUser?.ga_cong_tac_id || 1,
       tien_dau_ca: tienDauCa,
       actor_role: isCounterStaff ? 'A03' : currentUser?.vai_tro
     });
@@ -117,9 +118,13 @@ export default function CounterShiftPage({ currentUser }) {
       message.warning('Vui lòng chọn vé cần đổi và chỗ mới');
       return;
     }
+    const oldTicket = tickets.find((t) => t.id === exchangeTicketId);
     const res = await apiService.exchangeTicket({
       ve_cu_id: exchangeTicketId,
+      chuyen_tau_moi_id: oldTicket?.chuyen_tau_id,
       cho_ngoi_moi_id: newSeatId,
+      ga_di_moi_id: oldTicket?.ga_di_id,
+      ga_den_moi_id: oldTicket?.ga_den_id,
       ca_ban_ve_id: activeShift?.id || null,
       actor_role: currentUser?.vai_tro,
       actor_id: currentUser?.id

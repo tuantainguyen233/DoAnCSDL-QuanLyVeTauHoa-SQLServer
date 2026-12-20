@@ -33,8 +33,10 @@ export default function SearchAndSeatsPage({ currentUser, onHoldCreated }) {
   const navigate = useNavigate();
   const [stations, setStations] = useState([]);
   const [discountGroups, setDiscountGroups] = useState([]);
+  const defaultTravelDate = new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10);
   const [gaDiId, setGaDiId] = useState(1);
   const [gaDenId, setGaDenId] = useState(7);
+  const [ngayDi, setNgayDi] = useState(apiService.isMockMode() ? '' : defaultTravelDate);
   const [tripType, setTripType] = useState('ONE_WAY');
   const [loadingTrips, setLoadingTrips] = useState(false);
   const [trips, setTrips] = useState([]);
@@ -76,7 +78,8 @@ export default function SearchAndSeatsPage({ currentUser, onHoldCreated }) {
     setSeatData(null);
     setCart([]);
     try {
-      const res = await apiService.searchTrips({ ga_di_id: gaDiId, ga_den_id: gaDenId, ngay_di: 'ALL' });
+      const dateParam = ngayDi || (apiService.isMockMode() ? 'ALL' : defaultTravelDate);
+      const res = await apiService.searchTrips({ ga_di_id: gaDiId, ga_den_id: gaDenId, ngay_di: dateParam });
       if (res.success) {
         setTrips(res.data);
         if (res.data.length === 0) {
@@ -100,7 +103,7 @@ export default function SearchAndSeatsPage({ currentUser, onHoldCreated }) {
     setCart([]);
     setLoadingSeats(true);
     try {
-      const res = await apiService.getTripSeats(trip.id, { ga_di_id: gaDiId, ga_den_id: gaDenId });
+      const res = await apiService.getTripSeats(trip.id, { ga_di_id: gaDiId, ga_den_id: gaDenId, tripMeta: trip });
       if (res.success) {
         setSeatData(res.data);
         if (res.data.coaches.length > 0) {
@@ -279,7 +282,16 @@ export default function SearchAndSeatsPage({ currentUser, onHoldCreated }) {
               options={stations.map((s) => ({ value: s.id, label: `${s.ten_ga} (${s.ma_ga}) – ${s.km_mac_dinh} km` }))}
             />
           </Col>
-          <Col xs={24} md={6}>
+          <Col xs={24} md={4}>
+            <Text strong>Ngày đi</Text>
+            <Input
+              type="date"
+              style={{ width: '100%', marginTop: 4 }}
+              value={ngayDi}
+              onChange={(e) => setNgayDi(e.target.value)}
+            />
+          </Col>
+          <Col xs={24} md={4}>
             <Text strong>Loại hành trình</Text>
             <div style={{ marginTop: 4 }}>
               <Radio.Group value={tripType} onChange={(e) => setTripType(e.target.value)}>
@@ -288,9 +300,9 @@ export default function SearchAndSeatsPage({ currentUser, onHoldCreated }) {
               </Radio.Group>
             </div>
           </Col>
-          <Col xs={24} md={5}>
+          <Col xs={24} md={3}>
             <Button type="primary" icon={<SearchOutlined />} loading={loadingTrips} onClick={handleSearch} block>
-              Tìm chuyến tàu
+              Tìm chuyến
             </Button>
           </Col>
         </Row>

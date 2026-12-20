@@ -73,7 +73,7 @@ function AppShell() {
         {
           key: '/checkout',
           icon: <CreditCardOutlined />,
-          roles: ['A01', 'A03', 'A04'],
+          roles: ['A03', 'A04'],
           label: (
             <Badge dot={Boolean(activeHold)}>
               <span style={{ color: '#fff' }}>2. Giỏ vé & Thanh toán</span>
@@ -84,9 +84,9 @@ function AppShell() {
           key: '/my-tickets',
           icon: <SolutionOutlined />,
           label: isStaff ? '3. Quản lý vé' : '3. Vé của tôi',
-          roles: ['A01', 'A03', 'A04']
+          roles: ['A03', 'A04']
         },
-        { key: '/counter', icon: <ShopOutlined />, label: '4. Quầy & Ca bán vé', roles: ['A01', 'A03'] },
+        { key: '/counter', icon: <ShopOutlined />, label: '4. Quầy & Ca bán vé', roles: ['A03'] },
         { key: '/dashboard', icon: <BarChartOutlined />, label: '5. Dashboard', roles: ['A01', 'A02'] }
       ].filter((item) => item.roles.includes(role))
     : [

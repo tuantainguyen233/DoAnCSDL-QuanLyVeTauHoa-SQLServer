@@ -86,6 +86,8 @@ export default function CheckoutPage({ activeHold, currentUser, onPaymentSuccess
       }));
       const res = await apiService.confirmPayment({
         don_dat_ve_id: order.id,
+        ma_don: order.ma_don,
+        tong_tien: order.tong_tien,
         phuong_thuc: paymentMethod,
         request_key: overrideRequestKey || requestKey,
         ca_ban_ve_id: currentUser?.vai_tro === 'A03' ? 1 : null,
