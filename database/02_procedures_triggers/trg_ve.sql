@@ -1,10 +1,11 @@
 USE quan_ly_ve_tau_hoa;
 GO
 
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
 
--- TRIGGER 6: AUDIT VE
--- =====================================================
-
+-- Trigger 6: Audit bảng ve (đọc SESSION_CONTEXT key nguoi_thuc_hien_id)
 CREATE OR ALTER TRIGGER dbo.trg_Audit_Ve
 ON dbo.ve
 AFTER INSERT, UPDATE, DELETE
@@ -30,7 +31,7 @@ BEGIN
     SELECT
         TRY_CONVERT(
             BIGINT,
-            SESSION_CONTEXT(N'nguoi_dung_id')
+            SESSION_CONTEXT(N'nguoi_thuc_hien_id')
         ),
 
         've',

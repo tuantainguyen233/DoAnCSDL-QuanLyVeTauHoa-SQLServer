@@ -46,6 +46,7 @@ BEGIN
 
     DECLARE
         @nv_duyet_id           BIGINT,
+        @session_user_id       BIGINT,
         @mac_tau_moi           VARCHAR(20),
         @tuyen_moi_id          BIGINT,
         @ngay_khoi_hanh_moi    DATE,
@@ -81,8 +82,9 @@ BEGIN
     DECLARE @expired_dons TABLE (don_dat_ve_id BIGINT NOT NULL PRIMARY KEY);
 
     -- 1. Kiểm tra đầu vào
-    SET @ly_do       = NULLIF(LTRIM(RTRIM(@ly_do)), N'');
-    SET @nv_duyet_id = COALESCE(@nhan_vien_duyet_id, @nguoi_thuc_hien_id);
+    SET @ly_do           = NULLIF(LTRIM(RTRIM(@ly_do)), N'');
+    SET @nv_duyet_id     = COALESCE(@nhan_vien_duyet_id, @nguoi_thuc_hien_id);
+    SET @session_user_id = COALESCE(@nguoi_thuc_hien_id, @nhan_vien_duyet_id);
 
     IF @ve_cu_id IS NULL OR @chuyen_tau_moi_id IS NULL OR @cho_ngoi_moi_id IS NULL
        OR @ga_di_moi_id IS NULL OR @ga_den_moi_id IS NULL
@@ -94,7 +96,7 @@ BEGIN
         -- 2. Gán ngữ cảnh Audit & khóa đơn, vé cũ
         EXEC sys.sp_set_session_context
             @key       = N'nguoi_thuc_hien_id',
-            @value     = @nguoi_thuc_hien_id,
+            @value     = @session_user_id,
             @read_only = 0;
 
         SELECT @don_dat_ve_id = don_dat_ve_id
@@ -325,11 +327,11 @@ BEGIN
 
         INSERT INTO dbo.yeu_cau_hoan_doi (
             ve_cu_id, ve_moi_id, nhan_vien_duyet_id, ca_ban_ve_id,
-            loai_yeu_cau, ty_le_phi, phi_phat, tien_hoan_tra, tien_chenh_lech, ly_do, thuc_hien_luc
+            loai_yeu_cau, trang_thai, ty_le_phi, phi_phat, tien_hoan_tra, tien_chenh_lech, ly_do, thuc_hien_luc
         )
         VALUES (
             @ve_cu_id, @ve_moi_id, @nv_duyet_id, @ca_ban_ve_id,
-            'DOI_VE', @ty_le_phi, @phi_phat, 0, @tien_chenh_lech, @ly_do, @now
+            'DOI_VE', 'DA_DUYET', @ty_le_phi, @phi_phat, 0, @tien_chenh_lech, @ly_do, @now
         );
 
         SET @yeu_cau_id = SCOPE_IDENTITY();

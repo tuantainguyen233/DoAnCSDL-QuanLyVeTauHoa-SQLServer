@@ -120,17 +120,31 @@ DENY INSERT, UPDATE, DELETE ON dbo.lich_su_audit
 GO
 
 -- ============================================================================
--- PHẦN 7: EXECUTE TRÊN STORED PROCEDURE (chỉ cấp cho thủ tục ĐÃ TỒN TẠI)
--- >>> Bổ sung tên thủ tục của nhóm (đặt vé, thanh toán, hoàn/đổi vé...) vào bảng VALUES.
--- Thủ tục chưa tồn tại sẽ được in cảnh báo, không gây lỗi.
+-- PHẦN 7: EXECUTE TRÊN STORED PROCEDURE (đủ 06 SP lõi + 03 SP vận hành)
+--   - role_quan_tri đã có GRANT EXECUTE ON SCHEMA::dbo ở Phần 2.
+--   - Chỉ cấp cho thủ tục đã tồn tại (tránh lỗi nếu chạy trước khi nạp SP).
 -- ============================================================================
 DECLARE @ds TABLE (ten_role SYSNAME, ten_proc SYSNAME);
 INSERT INTO @ds (ten_role, ten_proc) VALUES
+    -- A02 - Điều độ
+    ('role_dieu_do',          'sp_tim_cho_trong'),
     ('role_dieu_do',          'sp_giai_phong_het_han'),
+    -- A03 - Nhân viên bán vé (đủ 6 SP lõi + 3 SP vận hành)
+    ('role_nhan_vien_ban_ve', 'sp_tim_cho_trong'),
+    ('role_nhan_vien_ban_ve', 'sp_tao_giu_cho'),
+    ('role_nhan_vien_ban_ve', 'sp_xac_nhan_thanh_toan'),
+    ('role_nhan_vien_ban_ve', 'sp_hoan_ve'),
+    ('role_nhan_vien_ban_ve', 'sp_doi_ve'),
+    ('role_nhan_vien_ban_ve', 'sp_soat_ve'),
     ('role_nhan_vien_ban_ve', 'sp_mo_ca'),
-    ('role_nhan_vien_ban_ve', 'sp_dong_ca');
-    -- ('role_nhan_vien_ban_ve', 'sp_ten_thu_tuc_dat_ve_tai_quay'),
-    -- ('role_khach_hang',       'sp_ten_thu_tuc_dat_ve_online');
+    ('role_nhan_vien_ban_ve', 'sp_dong_ca'),
+    ('role_nhan_vien_ban_ve', 'sp_giai_phong_het_han'),
+    -- A04 - Khách hàng (tra cứu, đặt giữ chỗ, thanh toán, hoàn/đổi online)
+    ('role_khach_hang',       'sp_tim_cho_trong'),
+    ('role_khach_hang',       'sp_tao_giu_cho'),
+    ('role_khach_hang',       'sp_xac_nhan_thanh_toan'),
+    ('role_khach_hang',       'sp_hoan_ve'),
+    ('role_khach_hang',       'sp_doi_ve');
 
 DECLARE @sql NVARCHAR(MAX) = (
     SELECT STRING_AGG(CAST(N'GRANT EXECUTE ON dbo.' + QUOTENAME(ten_proc) + N' TO ' + QUOTENAME(ten_role) + N';' AS NVARCHAR(MAX)), CHAR(10))

@@ -1,20 +1,22 @@
 
--- 07_Backup_Restore.sql : Sao lưu (.bak) và phục hồi CSDL quan_ly_ve_tau_hoa
+-- 07_Backup.sql : Sao lưu (.bak) và phục hồi CSDL quan_ly_ve_tau_hoa trên Windows SQL Server 2022
 -- Ý tưởng cả file (4 bước):
 --   Bước 1: Đếm số dòng của 20 bảng trong CSDL gốc
---   Bước 2: Sao lưu CSDL gốc ra file .bak
+--   Bước 2: Sao lưu CSDL gốc ra file .bak (C:\SQLBackups\quan_ly_ve_tau_hoa.bak)
 --   Bước 3: Phục hồi file .bak thành một CSDL MỚI tên quan_ly_ve_tau_hoa_restore
 --   Bước 4: Đếm lại số dòng 20 bảng ở CSDL mới và so với CSDL gốc -> phải KHỚP 100%
 --
--- CÁCH CHẠY: bôi đen TOÀN BỘ file rồi bấm Run (file là 1 khối duy nhất, không có GO).
--- Nên chạy SAU khi đã sinh dữ liệu lớn (05_Index_Tuning.sql) để backup có dữ liệu thật.
+-- LƯU Ý TRƯỚC KHI DEMO TRÊN WINDOWS (Instance LAPTOP-PS0HPMGK\TEST01):
+--   1. Tạo sẵn thư mục C:\SQLBackups\ trước khi bấm F5 (ví dụ: mkdir C:\SQLBackups).
+--   2. Đảm bảo tài khoản dịch vụ SQL Server (NT Service\MSSQL$TEST01) có quyền ghi vào C:\SQLBackups\.
 -- ============================================================================
+USE master;
+GO
+
 SET NOCOUNT ON;
 
--- >>> CHỈ CẦN SỬA DÒNG NÀY nếu cần: thư mục để lưu file .bak (phải kết thúc bằng dấu / hoặc \)
---   SQL Server chạy bằng Docker / Linux / Mac : '/var/opt/mssql/data/'
---   SQL Server cài trên Windows               : 'C:\Backup\'   (thư mục phải tạo sẵn)
-DECLARE @thu_muc NVARCHAR(260) = N'/var/opt/mssql/data/';
+-- Thư mục lưu file .bak và file .mdf/.ldf bản restore (kết thúc bằng dấu \)
+DECLARE @thu_muc NVARCHAR(260) = N'C:\SQLBackups\';
 
 DECLARE @db_goc  SYSNAME = N'quan_ly_ve_tau_hoa';
 DECLARE @db_moi  SYSNAME = N'quan_ly_ve_tau_hoa_restore';
@@ -123,16 +125,15 @@ WHERE bs.database_name = N'quan_ly_ve_tau_hoa'
 ORDER BY bs.backup_finish_date DESC;
 
 -- ============================================================================
--- GHI CHÚ
--- 1) Muốn lấy file .bak ra máy Mac (nếu SQL Server chạy trong Docker), mở Terminal:
---        docker ps                                  -- xem tên container
---        docker cp sqlserver:/var/opt/mssql/data/quan_ly_ve_tau_hoa.bak ~/Documents/
---    Nộp bài nhớ kèm file .bak này.
+-- GHI CHÚ TRÊN WINDOWS
+-- 1) Tạo sẵn thư mục C:\SQLBackups\ trước khi chạy (Command Prompt / PowerShell):
+--        mkdir C:\SQLBackups
+--    File sao lưu sẽ nằm tại: C:\SQLBackups\quan_ly_ve_tau_hoa.bak
 --
 -- 2) Xóa CSDL phục hồi khi không cần nữa (bỏ dấu comment rồi chạy):
 --        USE master;
 --        DROP DATABASE quan_ly_ve_tau_hoa_restore;
 --
--- 3) Khi demo cho thầy cô: chạy file, chụp 2 bảng kết quả ở Bước 4
+-- 3) Khi demo cho thầy cô: bấm F5 chạy toàn bộ file, chụp 2 bảng kết quả ở Bước 4
 --    (bảng 20 dòng và dòng kết luận "PHỤC HỒI KHỚP 100% DỮ LIỆU").
 -- ============================================================================

@@ -80,6 +80,7 @@ hoan AS (
         SUM(y.phi_phat)               AS tong_phi_phat
     FROM dbo.yeu_cau_hoan_doi y
     WHERE y.loai_yeu_cau = 'HOAN_VE'
+      AND y.trang_thai   = 'DA_DUYET'
     GROUP BY CAST(y.thuc_hien_luc AS DATE)
 )
 SELECT
@@ -141,7 +142,8 @@ WITH tong_cho AS (
 da_khoa AS (
     SELECT g.chuyen_tau_id, g.thu_tu_doan, COUNT(*) AS cho_da_khoa
     FROM dbo.giu_cho_doan g
-    WHERE g.het_han_luc IS NULL OR g.het_han_luc > SYSDATETIMEOFFSET()
+    WHERE g.het_han_luc IS NULL
+       OR g.het_han_luc > SWITCHOFFSET(SYSDATETIMEOFFSET(), '+07:00')
     GROUP BY g.chuyen_tau_id, g.thu_tu_doan
 )
 SELECT
@@ -167,25 +169,28 @@ GO
 
 -- ============================================================================
 -- VIEW 5: vw_doi_soat_ca
--- Đối soát ca bán vé: tiền đầu ca + thu tiền mặt - hoàn = tiền mặt dự kiến,
--- so với tiền kiểm đếm. Chỉ TIEN_MAT mới nằm trong két.
--- GIẢ ĐỊNH: tiền hoàn vé của ca được chi trả bằng tiền mặt tại quầy.
--- => Nếu sp_dong_ca của bạn tính khác, sửa cột tien_hoan cho khớp.
+-- Đối soát ca bán vé khớp mục 4.2 SQL_CONTRACT.md:
+--   tien_mat_du_kien = tien_dau_ca + thu_tien_mat - tien_hoan + tien_chenh_lech_doi
+-- Chỉ TIEN_MAT + THANH_CONG mới vào két; yêu cầu hoàn/đổi chỉ tính bản ghi DA_DUYET.
 -- ============================================================================
 CREATE OR ALTER VIEW dbo.vw_doi_soat_ca
 AS
 SELECT
-    c.id                AS ca_ban_ve_id,
-    nd.ho_ten           AS nhan_vien,
+    c.id                                AS ca_ban_ve_id,
+    nd.ho_ten                           AS nhan_vien,
     g.ma_ga,
     c.mo_ca_luc,
     c.dong_ca_luc,
     c.trang_thai,
     c.tien_dau_ca,
-    ISNULL(tm.thu_tien_mat, 0)   AS thu_tien_mat,
-    ISNULL(tk.thu_khac, 0)       AS thu_khac_khong_vao_ket,
-    ISNULL(h.tien_hoan, 0)       AS tien_hoan,
-    c.tien_dau_ca + ISNULL(tm.thu_tien_mat, 0) - ISNULL(h.tien_hoan, 0) AS tien_mat_du_kien,
+    ISNULL(tm.thu_tien_mat, 0)          AS thu_tien_mat,
+    ISNULL(tk.thu_khac, 0)              AS thu_khac_khong_vao_ket,
+    ISNULL(h.tien_hoan, 0)              AS tien_hoan,
+    ISNULL(doi.tien_chenh_lech_doi, 0)  AS tien_chenh_lech_doi,
+    c.tien_dau_ca
+        + ISNULL(tm.thu_tien_mat, 0)
+        - ISNULL(h.tien_hoan, 0)
+        + ISNULL(doi.tien_chenh_lech_doi, 0) AS tien_mat_du_kien,
     c.tien_kiem_dem,
     c.chenh_lech
 FROM dbo.ca_ban_ve c
@@ -194,18 +199,31 @@ JOIN dbo.ga_tau     g  ON g.id  = c.ga_id
 OUTER APPLY (
     SELECT SUM(t.so_tien) AS thu_tien_mat
     FROM dbo.thanh_toan t
-    WHERE t.ca_ban_ve_id = c.id AND t.phuong_thuc = 'TIEN_MAT' AND t.trang_thai = 'THANH_CONG'
+    WHERE t.ca_ban_ve_id = c.id
+      AND t.phuong_thuc  = 'TIEN_MAT'
+      AND t.trang_thai   = 'THANH_CONG'
 ) tm
 OUTER APPLY (
     SELECT SUM(t.so_tien) AS thu_khac
     FROM dbo.thanh_toan t
-    WHERE t.ca_ban_ve_id = c.id AND t.phuong_thuc <> 'TIEN_MAT' AND t.trang_thai = 'THANH_CONG'
+    WHERE t.ca_ban_ve_id = c.id
+      AND t.phuong_thuc <> 'TIEN_MAT'
+      AND t.trang_thai   = 'THANH_CONG'
 ) tk
 OUTER APPLY (
     SELECT SUM(y.tien_hoan_tra) AS tien_hoan
     FROM dbo.yeu_cau_hoan_doi y
-    WHERE y.ca_ban_ve_id = c.id AND y.loai_yeu_cau = 'HOAN_VE'
-) h;
+    WHERE y.ca_ban_ve_id = c.id
+      AND y.loai_yeu_cau = 'HOAN_VE'
+      AND y.trang_thai   = 'DA_DUYET'
+) h
+OUTER APPLY (
+    SELECT SUM(y.tien_chenh_lech) AS tien_chenh_lech_doi
+    FROM dbo.yeu_cau_hoan_doi y
+    WHERE y.ca_ban_ve_id = c.id
+      AND y.loai_yeu_cau = 'DOI_VE'
+      AND y.trang_thai   = 'DA_DUYET'
+) doi;
 GO
 
 -- ============================================================================
@@ -217,12 +235,12 @@ CREATE OR ALTER VIEW dbo.vw_ve_giu_cho_qua_han
 AS
 SELECT
     v.id AS ve_id, v.ma_ve, d.ma_don, d.het_han_luc,
-    DATEDIFF(MINUTE, d.het_han_luc, SYSDATETIMEOFFSET()) AS so_phut_qua_han,
+    DATEDIFF(MINUTE, d.het_han_luc, SWITCHOFFSET(SYSDATETIMEOFFSET(), '+07:00')) AS so_phut_qua_han,
     v.chuyen_tau_id, v.cho_ngoi_id
 FROM dbo.ve v
 JOIN dbo.don_dat_ve d ON d.id = v.don_dat_ve_id
 WHERE v.trang_thai = 'GIU_CHO'
-  AND d.het_han_luc < SYSDATETIMEOFFSET();
+  AND d.het_han_luc <= SWITCHOFFSET(SYSDATETIMEOFFSET(), '+07:00');
 GO
 
 -- ============================================================================

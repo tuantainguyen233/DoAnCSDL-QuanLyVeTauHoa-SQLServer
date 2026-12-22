@@ -29,6 +29,7 @@ BEGIN
     DECLARE @trang_thai_ve    VARCHAR(20);
 
     DECLARE @nv_duyet_id      BIGINT;
+    DECLARE @session_user_id  BIGINT;
     DECLARE @so_tre_em_duoi_6 INT = 0;
     DECLARE @so_nguoi_di_kem  INT = 0;
 
@@ -42,8 +43,9 @@ BEGIN
     DECLARE @yeu_cau_id       BIGINT;
 
     -- 1. Kiểm tra đầu vào
-    SET @ly_do       = NULLIF(LTRIM(RTRIM(@ly_do)), N'');
-    SET @nv_duyet_id = COALESCE(@nhan_vien_duyet_id, @nguoi_thuc_hien_id);
+    SET @ly_do           = NULLIF(LTRIM(RTRIM(@ly_do)), N'');
+    SET @nv_duyet_id     = COALESCE(@nhan_vien_duyet_id, @nguoi_thuc_hien_id);
+    SET @session_user_id = COALESCE(@nguoi_thuc_hien_id, @nhan_vien_duyet_id);
 
     IF @ve_id IS NULL
     BEGIN
@@ -56,7 +58,7 @@ BEGIN
         -- 2. Gán ngữ cảnh người thực hiện
         EXEC sys.sp_set_session_context
             @key       = N'nguoi_thuc_hien_id',
-            @value     = @nguoi_thuc_hien_id,
+            @value     = @session_user_id,
             @read_only = 0;
 
         -- 3. Khóa dữ liệu & kiểm tra điều kiện hoàn vé
@@ -184,6 +186,7 @@ BEGIN
             nhan_vien_duyet_id,
             ca_ban_ve_id,
             loai_yeu_cau,
+            trang_thai,
             ty_le_phi,
             phi_phat,
             tien_hoan_tra,
@@ -197,6 +200,7 @@ BEGIN
             @nv_duyet_id,
             @ca_ban_ve_id,
             'HOAN_VE',
+            'DA_DUYET',
             @ty_le_phi,
             @phi_phat,
             @tien_hoan_tra,

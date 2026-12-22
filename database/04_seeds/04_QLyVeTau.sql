@@ -136,16 +136,16 @@ BEGIN TRY
     CROSS JOIN (VALUES ('NMDH', 800), ('BnL', 1100), ('AnL', 1400)) v(ma_hang, gia)
     JOIN dbo.hang_cho hc ON hc.ma_hang = v.ma_hang;
 
-    -- 5. 06 người dùng (A01–A04, tên phổ thông, có email NULL) & 01 ca bán vé DANG_MO
+    -- 5. 06 người dùng (A01–A04, mật khẩu thật '123456' hash bằng bcryptjs cost=10, có email NULL) & 01 ca bán vé DANG_MO
     INSERT INTO dbo.nguoi_dung (ten_dang_nhap, mat_khau_hash, ho_ten, sdt, email, vai_tro, ga_cong_tac_id)
     SELECT v.tdn, v.mk, v.ten, v.sdt, v.email, v.vt, g.id
     FROM (VALUES
-        ('admin_01',    N'$2b$10$demoHashAdmin01',  N'Nguyễn Văn An',    '0901000001', N'admin@dsvn-demo.vn',   'A01', NULL),
-        ('dieudo_01',   N'$2b$10$demoHashDieuDo01', N'Trần Thị Bình',    '0901000002', NULL,                    'A02', NULL),
-        ('nv_banve_hn', N'$2b$10$demoHashNvHn01',   N'Lê Minh Tuấn',     '0901000003', N'tuan.hn@dsvn-demo.vn', 'A03', 'HN'),
-        ('nv_banve_sg', N'$2b$10$demoHashNvSg01',   N'Phạm Ngọc Hân',    '0901000004', N'han.sg@dsvn-demo.vn',  'A03', 'SG'),
-        ('khach_01',    N'$2b$10$demoHashKhach01',  N'Nguyễn Minh Đức',  '0912345678', N'duc.sv@demo.edu.vn',   'A04', NULL),
-        ('khach_02',    N'$2b$10$demoHashKhach02',  N'Hoàng Thị Mai Anh','0987654321', N'maianh@demo.vn',       'A04', NULL)
+        ('admin_01',    N'$2b$10$/XqIYc63tgH5Ec517lfT5.ZYi1Yrz8IJDm8XAW.rr7U/esLEfDzO2', N'Nguyễn Văn An',    '0901000001', N'admin@dsvn-demo.vn',   'A01', NULL),
+        ('dieudo_01',   N'$2b$10$/XqIYc63tgH5Ec517lfT5.ZYi1Yrz8IJDm8XAW.rr7U/esLEfDzO2', N'Trần Thị Bình',    '0901000002', NULL,                    'A02', NULL),
+        ('nv_banve_hn', N'$2b$10$/XqIYc63tgH5Ec517lfT5.ZYi1Yrz8IJDm8XAW.rr7U/esLEfDzO2', N'Lê Minh Tuấn',     '0901000003', N'tuan.hn@dsvn-demo.vn', 'A03', 'HN'),
+        ('nv_banve_sg', N'$2b$10$/XqIYc63tgH5Ec517lfT5.ZYi1Yrz8IJDm8XAW.rr7U/esLEfDzO2', N'Phạm Ngọc Hân',    '0901000004', N'han.sg@dsvn-demo.vn',  'A03', 'SG'),
+        ('khach_01',    N'$2b$10$/XqIYc63tgH5Ec517lfT5.ZYi1Yrz8IJDm8XAW.rr7U/esLEfDzO2', N'Nguyễn Minh Đức',  '0912345678', N'duc.sv@demo.edu.vn',   'A04', NULL),
+        ('khach_02',    N'$2b$10$/XqIYc63tgH5Ec517lfT5.ZYi1Yrz8IJDm8XAW.rr7U/esLEfDzO2', N'Hoàng Thị Mai Anh','0987654321', N'maianh@demo.vn',       'A04', NULL)
     ) v(tdn, mk, ten, sdt, email, vt, ma_ga)
     LEFT JOIN dbo.ga_tau g ON g.ma_ga = v.ma_ga;
 
@@ -180,7 +180,11 @@ BEGIN TRY
                 ELSE DATEADD(MINUTE, l.phut_tu_ga_dau + 5, ct.gio_khoi_hanh) END
     FROM dbo.chuyen_tau ct
     JOIN dbo.tuyen_duong_sat t ON t.id = ct.tuyen_id
-    JOIN dbo.lo_trinh_tuyen l  ON l.tuyen_id = ct.tuyen_id;
+    JOIN dbo.lo_trinh_tuyen l  ON l.tuyen_id = ct.tuyen_id
+    WHERE NOT EXISTS (
+        SELECT 1 FROM dbo.lich_trinh_ga x
+        WHERE x.chuyen_tau_id = ct.id AND x.thu_tu_dung = l.thu_tu_dung
+    );
 
     UPDATE dbo.chuyen_tau SET trang_thai = 'MO_BAN';
 
@@ -336,7 +340,7 @@ BEGIN TRY
         SELECT @ct, id, ROW_NUMBER() OVER (ORDER BY id)
         FROM dbo.toa_xe;
 
-        -- Tạo lịch trình ga
+        -- Tạo lịch trình ga (chống trùng nếu trg_TaoLichTrinhTuDong đã được cài trước)
         INSERT INTO dbo.lich_trinh_ga (chuyen_tau_id, thu_tu_dung, ga_id, km_tich_luy, gio_den, gio_di)
         SELECT @ct, l.thu_tu_dung, l.ga_id, l.km_tich_luy,
                CASE WHEN l.thu_tu_dung = 1 THEN NULL
@@ -346,7 +350,11 @@ BEGIN TRY
                     ELSE DATEADD(MINUTE, l.phut_tu_ga_dau + 5, @gio) END
         FROM dbo.lo_trinh_tuyen l
         JOIN dbo.tuyen_duong_sat t ON t.id = l.tuyen_id
-        WHERE l.tuyen_id = @tuyen;
+        WHERE l.tuyen_id = @tuyen
+          AND NOT EXISTS (
+              SELECT 1 FROM dbo.lich_trinh_ga x
+              WHERE x.chuyen_tau_id = @ct AND x.thu_tu_dung = l.thu_tu_dung
+          );
 
         -- Có lịch trình rồi mới đổi trạng thái (BR06)
         IF @t <= 3
@@ -484,7 +492,7 @@ BEGIN TRY
     BEGIN
         SET @so = RIGHT('00000' + CAST(@n AS VARCHAR(5)), 5);
         INSERT INTO dbo.nguoi_dung (ten_dang_nhap, mat_khau_hash, ho_ten, sdt, vai_tro)
-        VALUES ('perf' + @so, N'hash_demo', N'Khách ' + @so, '07000' + @so, 'A04');
+        VALUES ('perf' + @so, N'$2b$10$/XqIYc63tgH5Ec517lfT5.ZYi1Yrz8IJDm8XAW.rr7U/esLEfDzO2', N'Khách ' + @so, '07000' + @so, 'A04');
         SET @n = @n + 1;
     END;
 
@@ -517,7 +525,11 @@ BEGIN TRY
                     ELSE DATEADD(MINUTE, l.phut_tu_ga_dau + 5, @gio) END
         FROM dbo.lo_trinh_tuyen l
         JOIN dbo.tuyen_duong_sat t ON t.id = l.tuyen_id
-        WHERE l.tuyen_id = @tuyen;
+        WHERE l.tuyen_id = @tuyen
+          AND NOT EXISTS (
+              SELECT 1 FROM dbo.lich_trinh_ga x
+              WHERE x.chuyen_tau_id = @ct AND x.thu_tu_dung = l.thu_tu_dung
+          );
 
         SET @n = @n + 1;
     END;
