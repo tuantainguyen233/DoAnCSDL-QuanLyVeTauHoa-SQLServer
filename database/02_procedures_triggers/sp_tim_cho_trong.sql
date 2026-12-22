@@ -118,7 +118,7 @@ BEGIN
                                       AND pbg.hang_cho_id = tx.hang_cho_id
                                       AND pbg.trang_thai  = 'HOAT_DONG'
                                       AND @ngay_khoi_hanh >= pbg.tu_ngay
-                                      AND @ngay_khoi_hanh <  pbg.den_ngay
+                                      AND (pbg.den_ngay IS NULL OR @ngay_khoi_hanh < pbg.den_ngay)
     WHERE cttx.chuyen_tau_id = @chuyen_tau_id
       AND (@hang_cho_id IS NULL OR tx.hang_cho_id = @hang_cho_id)
     ORDER BY cttx.so_thu_tu_toa ASC, cn.id ASC;
