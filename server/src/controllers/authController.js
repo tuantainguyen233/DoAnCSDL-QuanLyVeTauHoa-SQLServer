@@ -1,7 +1,7 @@
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { sql, getPool } = require('../config/db');
-const { mapSqlError } = require('../services/sqlErrorMapper');
+const { sendSqlError } = require('../services/sqlErrorMapper');
 
 exports.register = async (req, res) => {
   try {
@@ -28,8 +28,7 @@ exports.register = async (req, res) => {
       message: 'Đăng ký tài khoản hành khách thành công.'
     });
   } catch (err) {
-    const mapped = mapSqlError(err);
-    return res.status(mapped.status).json({ success: false, data: null, error_code: mapped.code, message: mapped.message });
+    return sendSqlError(res, err);
   }
 };
 
@@ -72,7 +71,6 @@ exports.login = async (req, res) => {
       message: 'Đăng nhập thành công.'
     });
   } catch (err) {
-    const mapped = mapSqlError(err);
-    return res.status(mapped.status).json({ success: false, data: null, error_code: mapped.code, message: mapped.message });
+    return sendSqlError(res, err);
   }
 };

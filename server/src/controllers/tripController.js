@@ -1,5 +1,5 @@
 const { sql, getPool } = require('../config/db');
-const { mapSqlError } = require('../services/sqlErrorMapper');
+const { sendSqlError } = require('../services/sqlErrorMapper');
 
 exports.getStations = async (req, res) => {
   try {
@@ -13,8 +13,7 @@ exports.getStations = async (req, res) => {
     `);
     return res.json({ success: true, data: result.recordset, error_code: null, message: 'OK' });
   } catch (err) {
-    const mapped = mapSqlError(err);
-    return res.status(mapped.status).json({ success: false, data: null, error_code: mapped.code, message: mapped.message });
+    return sendSqlError(res, err);
   }
 };
 
@@ -41,8 +40,7 @@ exports.searchTrips = async (req, res) => {
 
     return res.json({ success: true, data: result.recordset, error_code: null, message: 'OK' });
   } catch (err) {
-    const mapped = mapSqlError(err);
-    return res.status(mapped.status).json({ success: false, data: null, error_code: mapped.code, message: mapped.message });
+    return sendSqlError(res, err);
   }
 };
 
@@ -61,7 +59,6 @@ exports.getSeats = async (req, res) => {
 
     return res.json({ success: true, data: result.recordset, error_code: null, message: 'OK' });
   } catch (err) {
-    const mapped = mapSqlError(err);
-    return res.status(mapped.status).json({ success: false, data: null, error_code: mapped.code, message: mapped.message });
+    return sendSqlError(res, err);
   }
 };
