@@ -1,5 +1,5 @@
-const sql = require('mssql');
-require('dotenv').config();
+const sql = require('mssql'); //import thu vien, luu thu vien vao bien sql, nodejs vs sql
+require('dotenv').config(); //doc file .env, nap .env
 
 const dbConfig = {
   user: process.env.DB_USER,
