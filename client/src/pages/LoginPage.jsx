@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import {
   Alert,
+  App,
   Button,
   Card,
   Col,
@@ -11,8 +12,7 @@ import {
   Table,
   Tabs,
   Tag,
-  Typography,
-  message
+  Typography
 } from 'antd';
 import { LockOutlined, LoginOutlined, MailOutlined, PhoneOutlined, UserAddOutlined, UserOutlined } from '@ant-design/icons';
 import { MOCK_USERS } from '../data/mockData';
@@ -27,9 +27,51 @@ const ROLE_COLOR = {
   A04: 'green'
 };
 
-export default function LoginPage({ onAuthSuccess }) {
-  const [loginForm] = Form.useForm();
+function RegisterTabForm({ loading, onSubmit }) {
   const [registerForm] = Form.useForm();
+  return (
+    <Form form={registerForm} layout="vertical" onFinish={onSubmit}>
+      <Form.Item
+        label="Tên đăng nhập"
+        name="ten_dang_nhap"
+        rules={[{ required: true, min: 3, message: 'Tối thiểu 3 ký tự' }]}
+      >
+        <Input prefix={<UserOutlined />} placeholder="khach_03" />
+      </Form.Item>
+      <Form.Item
+        label="Mật khẩu"
+        name="mat_khau"
+        rules={[{ required: true, min: 6, message: 'Mật khẩu tối thiểu 6 ký tự' }]}
+      >
+        <Input.Password prefix={<LockOutlined />} placeholder="Tối thiểu 6 ký tự" />
+      </Form.Item>
+      <Form.Item
+        label="Họ và tên"
+        name="ho_ten"
+        rules={[{ required: true, message: 'Nhập họ và tên' }]}
+      >
+        <Input placeholder="Phạm Quang Tùng" />
+      </Form.Item>
+      <Form.Item
+        label="Số điện thoại"
+        name="sdt"
+        rules={[{ pattern: /^0\d{9}$/, message: 'SĐT phải gồm 10 chữ số bắt đầu bằng 0' }]}
+      >
+        <Input prefix={<PhoneOutlined />} placeholder="09xxxxxxxx" />
+      </Form.Item>
+      <Form.Item label="Email (có thể bỏ trống)" name="email" rules={[{ type: 'email', message: 'Email không hợp lệ' }]}>
+        <Input prefix={<MailOutlined />} placeholder="email@example.com" />
+      </Form.Item>
+      <Button type="primary" htmlType="submit" block size="large" loading={loading}>
+        Đăng ký tài khoản Hành khách
+      </Button>
+    </Form>
+  );
+}
+
+export default function LoginPage({ onAuthSuccess }) {
+  const { message } = App.useApp();
+  const [loginForm] = Form.useForm();
   const [loading, setLoading] = useState(false);
 
   const handleLogin = async (values) => {
@@ -37,7 +79,7 @@ export default function LoginPage({ onAuthSuccess }) {
     try {
       const res = await apiService.login(values);
       if (!res.success) {
-        message.error(`${res.error_code}: ${res.message}`);
+        message.error(`${res.code || res.error_code}: ${res.message}`);
         return;
       }
       message.success(`${res.message} (${res.data.user.ho_ten} – ${res.data.user.vai_tro})`);
@@ -52,7 +94,7 @@ export default function LoginPage({ onAuthSuccess }) {
     try {
       const res = await apiService.register(values);
       if (!res.success) {
-        message.error(`${res.error_code}: ${res.message}`);
+        message.error(`${res.code || res.error_code}: ${res.message}`);
         return;
       }
       message.success(res.message);
@@ -74,7 +116,7 @@ export default function LoginPage({ onAuthSuccess }) {
   };
 
   return (
-    <Row gutter={[24, 24]} justify="center" style={{ marginTop: 12 }}>
+    <Row gutter={[20, 20]} justify="center" style={{ marginTop: 8 }}>
       <Col xs={24} md={10} lg={9}>
         <Card>
           <div style={{ textAlign: 'center', marginBottom: 16 }}>
@@ -95,7 +137,12 @@ export default function LoginPage({ onAuthSuccess }) {
                   </span>
                 ),
                 children: (
-                  <Form form={loginForm} layout="vertical" onFinish={handleLogin} initialValues={{ ten_dang_nhap: 'khach_01', mat_khau: '123456' }}>
+                  <Form
+                    form={loginForm}
+                    layout="vertical"
+                    onFinish={handleLogin}
+                    initialValues={{ ten_dang_nhap: 'khach_01', mat_khau: '123456' }}
+                  >
                     <Form.Item
                       label="Tên đăng nhập"
                       name="ten_dang_nhap"
@@ -125,51 +172,14 @@ export default function LoginPage({ onAuthSuccess }) {
                     <UserAddOutlined /> Đăng ký (A04)
                   </span>
                 ),
-                children: (
-                  <Form form={registerForm} layout="vertical" onFinish={handleRegister}>
-                    <Form.Item
-                      label="Tên đăng nhập"
-                      name="ten_dang_nhap"
-                      rules={[{ required: true, min: 3, message: 'Tối thiểu 3 ký tự' }]}
-                    >
-                      <Input prefix={<UserOutlined />} placeholder="khach_03" />
-                    </Form.Item>
-                    <Form.Item
-                      label="Mật khẩu"
-                      name="mat_khau"
-                      rules={[{ required: true, min: 6, message: 'Mật khẩu tối thiểu 6 ký tự' }]}
-                    >
-                      <Input.Password prefix={<LockOutlined />} placeholder="Tối thiểu 6 ký tự" />
-                    </Form.Item>
-                    <Form.Item
-                      label="Họ và tên"
-                      name="ho_ten"
-                      rules={[{ required: true, message: 'Nhập họ và tên' }]}
-                    >
-                      <Input placeholder="Phạm Quang Tùng" />
-                    </Form.Item>
-                    <Form.Item
-                      label="Số điện thoại"
-                      name="sdt"
-                      rules={[{ pattern: /^0\d{9}$/, message: 'SĐT phải gồm 10 chữ số bắt đầu bằng 0' }]}
-                    >
-                      <Input prefix={<PhoneOutlined />} placeholder="09xxxxxxxx" />
-                    </Form.Item>
-                    <Form.Item label="Email (có thể bỏ trống)" name="email" rules={[{ type: 'email', message: 'Email không hợp lệ' }]}>
-                      <Input prefix={<MailOutlined />} placeholder="email@example.com" />
-                    </Form.Item>
-                    <Button type="primary" htmlType="submit" block size="large" loading={loading}>
-                      Đăng ký tài khoản Hành khách
-                    </Button>
-                  </Form>
-                )
+                children: <RegisterTabForm loading={loading} onSubmit={handleRegister} />
               }
             ]}
           />
         </Card>
       </Col>
 
-      <Col xs={24} md={14} lg={13}>
+      <Col xs={24} md={14} lg={15}>
         <Card title="Tài khoản mẫu trong SQL Server (dbo.nguoi_dung)">
           <Alert
             type="info"
@@ -178,7 +188,7 @@ export default function LoginPage({ onAuthSuccess }) {
             message={
               apiService.isMockMode()
                 ? "Đang ở chế độ MOCK JSON: bấm 'Đăng nhập nhanh' ở từng dòng (mật khẩu: 123456)"
-                : 'Đang kết nối Backend thật: dùng tài khoản đã hash bcrypt trong SQL hoặc tự tạo ở tab Đăng ký (A04)'
+                : 'Đang kết nối Backend thật: bấm "Đăng nhập nhanh" (mật khẩu: 123456) hoặc tự tạo ở tab Đăng ký (A04)'
             }
           />
           <Table
@@ -190,22 +200,28 @@ export default function LoginPage({ onAuthSuccess }) {
               {
                 title: 'Vai trò',
                 dataIndex: 'vai_tro',
-                width: 80,
+                width: 72,
                 render: (vt) => <Tag color={ROLE_COLOR[vt]}>{vt}</Tag>
               },
               {
                 title: 'Tên đăng nhập',
                 dataIndex: 'ten_dang_nhap',
-                render: (v) => <Text code>{v}</Text>
+                className: 'nowrap-cell',
+                render: (v) => (
+                  <Text code className="nowrap-cell">
+                    {v}
+                  </Text>
+                )
               },
-              { title: 'Họ và tên', dataIndex: 'ho_ten' },
+              { title: 'Họ và tên', dataIndex: 'ho_ten', className: 'nowrap-cell' },
               {
                 title: 'Phạm vi / Ga công tác',
                 dataIndex: 'vai_tro_ten'
               },
               {
                 title: 'Thao tác',
-                width: 130,
+                width: 132,
+                className: 'nowrap-cell',
                 render: (_, user) => (
                   <Space>
                     <Button size="small" type="primary" ghost onClick={() => handleQuickLogin(user)}>

@@ -1,6 +1,7 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   Alert,
+  App,
   Button,
   Card,
   Col,
@@ -11,14 +12,13 @@ import {
   Radio,
   Result,
   Row,
+  Select,
   Space,
   Table,
   Tag,
-  Typography,
-  message
+  Typography
 } from 'antd';
 import { CheckCircleOutlined, CreditCardOutlined, QrcodeOutlined, SwapOutlined, WalletOutlined } from '@ant-design/icons';
-import { Select } from 'antd';
 import { useNavigate } from 'react-router-dom';
 import CountdownTimer from '../components/CountdownTimer';
 import { DOCUMENT_TYPES } from '../data/mockData';
@@ -28,6 +28,7 @@ import { formatVnd } from '../utils/format';
 const { Title, Text } = Typography;
 
 export default function CheckoutPage({ activeHold, currentUser, onPaymentSuccess }) {
+  const { message } = App.useApp();
   const navigate = useNavigate();
   const [expired, setExpired] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState(currentUser?.vai_tro === 'A03' ? 'TIEN_MAT' : 'VIETQR');
@@ -35,6 +36,24 @@ export default function CheckoutPage({ activeHold, currentUser, onPaymentSuccess
   const [passengerEdits, setPassengerEdits] = useState({});
   const [paying, setPaying] = useState(false);
   const [paidResult, setPaidResult] = useState(null);
+  const [activeShift, setActiveShift] = useState(null);
+  const [shiftChecked, setShiftChecked] = useState(false);
+
+  useEffect(() => {
+    if (currentUser?.vai_tro === 'A03') {
+      apiService.getShifts({ trang_thai: 'DANG_MO' }).then((res) => {
+        if (res.success && Array.isArray(res.data)) {
+          setActiveShift(res.data[0] || null);
+        } else {
+          setActiveShift(null);
+        }
+        setShiftChecked(true);
+      });
+    } else {
+      setActiveShift(null);
+      setShiftChecked(true);
+    }
+  }, [currentUser?.id, currentUser?.vai_tro]);
 
   const handleExpire = useCallback(() => {
     setExpired(true);
@@ -73,28 +92,33 @@ export default function CheckoutPage({ activeHold, currentUser, onPaymentSuccess
   }
 
   const { order, tickets } = activeHold;
+  const resolvedShiftId = currentUser?.vai_tro === 'A03' ? (order.ca_ban_ve_id || activeShift?.ca_ban_ve_id || null) : null;
 
   const handlePay = async (overrideRequestKey) => {
+    if (currentUser?.vai_tro === 'A03' && !resolvedShiftId) {
+      message.warning('Bạn chưa mở ca bán vé. Vui lòng vào mục "4. Quầy & Ca" để mở ca trước khi xác nhận thanh toán.');
+      return;
+    }
     setPaying(true);
     try {
       const items_passenger_info = tickets.map((t) => ({
-        ticket_id: t.id,
+        ticket_id: t.ve_id || t.id,
         ho_ten_hk: passengerEdits[t.id]?.ho_ten_hk ?? (t.ho_ten_hk || `Hành khách ${t.so_cho}`),
         loai_giay_to: passengerEdits[t.id]?.loai_giay_to || t.loai_giay_to || 'CCCD',
         so_giay_to: passengerEdits[t.id]?.so_giay_to ?? (t.so_giay_to || '001204009999'),
         ngay_sinh_hk: passengerEdits[t.id]?.ngay_sinh_hk ?? (t.ngay_sinh_hk || null)
       }));
       const res = await apiService.confirmPayment({
-        don_dat_ve_id: order.id,
+        don_dat_ve_id: order.don_dat_ve_id || order.id,
         ma_don: order.ma_don,
         tong_tien: order.tong_tien,
         phuong_thuc: paymentMethod,
         request_key: overrideRequestKey || requestKey,
-        ca_ban_ve_id: currentUser?.vai_tro === 'A03' ? 1 : null,
+        ca_ban_ve_id: resolvedShiftId,
         items_passenger_info
       });
       if (!res.success) {
-        message.error(`${res.error_code}: ${res.message}`);
+        message.error(`${res.code || res.error_code}: ${res.message}`);
         return;
       }
       message.success(res.message);
@@ -106,7 +130,17 @@ export default function CheckoutPage({ activeHold, currentUser, onPaymentSuccess
   };
 
   const columns = [
-    { title: 'Mã vé', dataIndex: 'ma_ve', key: 'ma_ve' },
+    {
+      title: 'Mã vé',
+      dataIndex: 'ma_ve',
+      key: 'ma_ve',
+      className: 'nowrap-cell',
+      render: (v) => (
+        <Text code className="nowrap-cell">
+          {v}
+        </Text>
+      )
+    },
     { title: 'Toa / Chỗ', key: 'seat', render: (_, r) => `${r.ten_toa} – ${r.so_cho}` },
     { title: 'Đối tượng', dataIndex: 'ten_doi_tuong', key: 'ten_doi_tuong' },
     {
@@ -129,7 +163,7 @@ export default function CheckoutPage({ activeHold, currentUser, onPaymentSuccess
     {
       title: 'Loại giấy tờ',
       key: 'docType',
-      width: 145,
+      width: 140,
       render: (_, r) => (
         <Select
           size="small"
@@ -182,7 +216,12 @@ export default function CheckoutPage({ activeHold, currentUser, onPaymentSuccess
       dataIndex: 'gia_ve',
       key: 'gia_ve',
       align: 'right',
-      render: (v) => <Text strong>{formatVnd(v)}</Text>
+      className: 'nowrap-cell',
+      render: (v) => (
+        <Text strong className="nowrap-cell">
+          {formatVnd(v)}
+        </Text>
+      )
     }
   ];
 
@@ -195,13 +234,28 @@ export default function CheckoutPage({ activeHold, currentUser, onPaymentSuccess
         <CountdownTimer expiresAt={order.het_han_luc} onExpire={handleExpire} />
       </div>
 
+      {currentUser?.vai_tro === 'A03' && shiftChecked && !resolvedShiftId && (
+        <Alert
+          type="warning"
+          showIcon
+          style={{ marginBottom: 16 }}
+          message="Chưa tìm thấy ca bán vé đang mở cho nhân viên quầy"
+          description="Vui lòng mở ca tại màn 4. Quầy & Ca trước khi xác nhận thanh toán tại quầy."
+          action={
+            <Button size="small" type="primary" onClick={() => navigate('/counter')}>
+              Mở ca ngay
+            </Button>
+          }
+        />
+      )}
+
       {expired && (
         <Alert
           type="error"
           showIcon
           style={{ marginBottom: 16 }}
           message="Đã hết thời hạn giữ chỗ 10 phút (T06)"
-          description="Nút thanh toán đã bị vô hiệu hóa trên giao diện. Nếu vẫn gửi request xuống SQL Server, sp_xac_nhan_thanh_toan sẽ trả về ERR_HET_HAN_TTL và ROLLBACK."
+          description="Nút thanh toán đã bị vô hiệu hóa trên giao diện. Nếu vẫn gửi request xuống SQL Server, sp_xac_nhan_thanh_toan sẽ trả về ERR_HET_HAN_TTL và giải phóng chỗ."
         />
       )}
 
@@ -218,7 +272,14 @@ export default function CheckoutPage({ activeHold, currentUser, onPaymentSuccess
                 <Text code>{requestKey}</Text>
               </Descriptions.Item>
             </Descriptions>
-            <Table rowKey="id" size="small" pagination={false} dataSource={tickets} columns={columns} />
+            <Table
+              rowKey={(r) => r.ve_id || r.id}
+              size="small"
+              pagination={false}
+              dataSource={tickets}
+              columns={columns}
+              scroll={{ x: 760 }}
+            />
           </Card>
         </Col>
 
@@ -269,9 +330,9 @@ export default function CheckoutPage({ activeHold, currentUser, onPaymentSuccess
             )}
 
             <Divider />
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 16 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
               <Text strong>Tổng thanh toán:</Text>
-              <Title level={4} style={{ margin: 0, color: '#cf1322' }}>
+              <Title level={4} className="nowrap-cell" style={{ margin: 0, color: '#cf1322' }}>
                 {formatVnd(order.tong_tien)}
               </Title>
             </div>
@@ -291,9 +352,10 @@ export default function CheckoutPage({ activeHold, currentUser, onPaymentSuccess
               <Button
                 size="small"
                 block
+                className="wrap-btn"
                 onClick={() => handlePay('REQ-SEED-001')}
               >
-                Test T07: Gửi trùng request_key cũ (REQ-SEED-001)
+                Test T07: Gửi trùng request_key (REQ-SEED-001)
               </Button>
             </Space>
           </Card>

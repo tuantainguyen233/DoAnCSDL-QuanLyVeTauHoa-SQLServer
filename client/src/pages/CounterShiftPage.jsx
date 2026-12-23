@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
+  App,
   Button,
   Card,
   Col,
@@ -13,8 +14,7 @@ import {
   Space,
   Table,
   Tag,
-  Typography,
-  message
+  Typography
 } from 'antd';
 import { CheckSquareOutlined, LockOutlined, SearchOutlined, SwapOutlined, UnlockOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
@@ -25,6 +25,7 @@ import { formatDateTime, formatVnd } from '../utils/format';
 const { Title, Text } = Typography;
 
 export default function CounterShiftPage({ currentUser }) {
+  const { message } = App.useApp();
   const navigate = useNavigate();
   const hasAccess = currentUser?.vai_tro === 'A03';
   const isCounterStaff = currentUser?.vai_tro === 'A03';
@@ -33,7 +34,7 @@ export default function CounterShiftPage({ currentUser }) {
   const [selectedStationId, setSelectedStationId] = useState(currentUser?.ga_cong_tac_id || 1);
   const [tickets, setTickets] = useState([]);
   const [tienDauCa, setTienDauCa] = useState(5000000);
-  const [tienKiemDem, setTienKiemDem] = useState(4878000);
+  const [tienKiemDem, setTienKiemDem] = useState(0);
   const [checkinCode, setCheckinCode] = useState('VE-SE1-001');
   const [exchangeSearchCode, setExchangeSearchCode] = useState('');
   const [exchangeTicketId, setExchangeTicketId] = useState(null);
@@ -46,12 +47,21 @@ export default function CounterShiftPage({ currentUser }) {
       apiService.getMyOrders({ ma_ve: maVeFilter || undefined }),
       apiService.getStations()
     ]);
-    if (sRes.success) setShifts(sRes.data);
+    if (sRes.success) {
+      setShifts(sRes.data);
+      const openShift = sRes.data.find((s) => s.trang_thai === 'DANG_MO');
+      if (openShift) {
+        setTienKiemDem(Number(openShift.tien_mat_du_kien ?? openShift.tien_dau_ca ?? 0));
+      }
+    }
     if (stRes.success) setStations(stRes.data.stations || []);
     if (oRes.success) {
       setTickets(oRes.data.tickets);
-      const validFirst = oRes.data.tickets.find((t) => t.trang_thai === 'DA_XUAT');
-      if (validFirst) setExchangeTicketId((prev) => prev || validFirst.id);
+      const validTickets = oRes.data.tickets.filter((t) => t.trang_thai === 'DA_XUAT');
+      setExchangeTicketId((prev) => {
+        if (prev && validTickets.some((t) => t.id === prev)) return prev;
+        return validTickets[0]?.id ?? null;
+      });
     }
   };
 
@@ -108,47 +118,51 @@ export default function CounterShiftPage({ currentUser }) {
     );
   }
 
-  const activeShift = shifts.find((s) => s.trang_thai === 'DANG_MO' && (!isCounterStaff || s.nhan_vien_id === currentUser?.id)) || shifts.find((s) => s.trang_thai === 'DANG_MO');
+  const activeShift =
+    shifts.find((s) => s.trang_thai === 'DANG_MO' && (!isCounterStaff || Number(s.nhan_vien_id) === Number(currentUser?.id))) ||
+    shifts.find((s) => s.trang_thai === 'DANG_MO');
 
   const handleOpenShift = async () => {
     const res = await apiService.openShift({
-      nhan_vien_id: isCounterStaff ? currentUser.id : 3,
+      nhan_vien_id: currentUser.id,
       ga_id: selectedStationId || currentUser?.ga_cong_tac_id || 1,
       tien_dau_ca: tienDauCa,
-      actor_role: isCounterStaff ? 'A03' : currentUser?.vai_tro
+      actor_role: currentUser?.vai_tro
     });
     if (!res.success) {
-      message.error(`${res.error_code}: ${res.message}`);
+      message.error(`${res.code || res.error_code}: ${res.message}`);
       return;
     }
     message.success(res.message);
-    loadData();
+    await loadData();
   };
 
   const handleCloseShift = async () => {
     if (!activeShift) return;
     const res = await apiService.closeShift({
-      ca_id: activeShift.id,
+      ca_ban_ve_id: activeShift.ca_ban_ve_id || activeShift.id,
       tien_kiem_dem: tienKiemDem,
       actor_role: currentUser?.vai_tro
     });
     if (!res.success) {
-      message.error(`${res.error_code}: ${res.message}`);
+      message.error(`${res.code || res.error_code}: ${res.message}`);
       return;
     }
     message.success(`${res.message} — Chênh lệch: ${formatVnd(res.data.shift.chenh_lech)}`);
-    loadData();
+    await loadData();
   };
 
   const handleCheckin = async () => {
     if (!checkinCode.trim()) return;
-    const res = await apiService.checkinTicket({ ma_ve: checkinCode, actor_role: currentUser?.vai_tro });
+    const res = await apiService.checkinTicket({ ma_ve: checkinCode.trim(), actor_role: currentUser?.vai_tro });
     if (!res.success) {
-      message.error(`${res.error_code}: ${res.message}`);
+      message.error(`${res.code || res.error_code}: ${res.message}`);
       return;
     }
     message.success(res.message);
-    loadData();
+    // Reset vé đang chọn đổi để tránh bấm nhầm đổi vé vừa chuyển sang DA_SOAT
+    setExchangeTicketId(null);
+    await loadData(exchangeSearchCode);
   };
 
   const handleExchange = async () => {
@@ -163,17 +177,17 @@ export default function CounterShiftPage({ currentUser }) {
       cho_ngoi_moi_id: newSeatId,
       ga_di_moi_id: oldTicket?.ga_di_id,
       ga_den_moi_id: oldTicket?.ga_den_id,
-      ca_ban_ve_id: activeShift?.id || null,
+      ca_ban_ve_id: activeShift?.ca_ban_ve_id || activeShift?.id || null,
       actor_role: currentUser?.vai_tro,
       actor_id: currentUser?.id
     });
     if (!res.success) {
-      message.error(`${res.error_code}: ${res.message}`);
+      message.error(`${res.code || res.error_code}: ${res.message}`);
       return;
     }
     message.success(`${res.message} — Chênh lệch: ${formatVnd(res.data.tien_chenh_lech)}`);
     setExchangeTicketId(null);
-    loadData();
+    await loadData(exchangeSearchCode);
   };
 
   const fallbackSeatOptions = COACHES.flatMap((c) =>
@@ -198,13 +212,22 @@ export default function CounterShiftPage({ currentUser }) {
             {activeShift ? (
               <>
                 <Descriptions size="small" bordered column={1}>
-                  <Descriptions.Item label="Mã ca">#{activeShift.id} – <Tag color="green">DANG_MO</Tag></Descriptions.Item>
-                  <Descriptions.Item label="Nhân viên">{activeShift.ten_nhan_vien} ({activeShift.ten_ga})</Descriptions.Item>
+                  <Descriptions.Item label="Mã ca">
+                    #{activeShift.ca_ban_ve_id || activeShift.id} – <Tag color="green">DANG_MO</Tag>
+                  </Descriptions.Item>
+                  <Descriptions.Item label="Nhân viên">
+                    {activeShift.ten_nhan_vien} ({activeShift.ten_ga})
+                  </Descriptions.Item>
                   <Descriptions.Item label="Mở ca lúc">{formatDateTime(activeShift.mo_ca_luc)}</Descriptions.Item>
                   <Descriptions.Item label="Tiền đầu ca">{formatVnd(activeShift.tien_dau_ca)}</Descriptions.Item>
                   <Descriptions.Item label="Thu tiền mặt trong ca">{formatVnd(activeShift.tien_thu_tien_mat)}</Descriptions.Item>
                   <Descriptions.Item label="Chênh lệch đổi vé">{formatVnd(activeShift.chenh_lech_doi_ve)}</Descriptions.Item>
                   <Descriptions.Item label="Hoàn tiền mặt trong ca">{formatVnd(activeShift.tien_hoan_tien_mat)}</Descriptions.Item>
+                  <Descriptions.Item label="Tiền mặt dự kiến trong két">
+                    <Text strong style={{ color: '#0958d9' }}>
+                      {formatVnd(activeShift.tien_mat_du_kien)}
+                    </Text>
+                  </Descriptions.Item>
                 </Descriptions>
                 <Divider />
                 <Space wrap>
@@ -212,9 +235,11 @@ export default function CounterShiftPage({ currentUser }) {
                   <InputNumber
                     style={{ width: 180 }}
                     step={50000}
+                    min={0}
                     value={tienKiemDem}
                     onChange={(v) => setTienKiemDem(v || 0)}
-                    formatter={(v) => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}
+                    formatter={(v) => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, '.')}
+                    parser={(v) => Number((v || '').replace(/\./g, ''))}
                   />
                   <Button type="primary" danger icon={<LockOutlined />} onClick={handleCloseShift}>
                     Đóng ca &amp; Đối soát
@@ -225,7 +250,7 @@ export default function CounterShiftPage({ currentUser }) {
             ) : (
               <Space wrap>
                 <Select
-                  style={{ width: 170 }}
+                  style={{ width: 190 }}
                   value={selectedStationId}
                   onChange={setSelectedStationId}
                   options={stations.map((s) => ({ value: s.id, label: `${s.ten_ga} (${s.ma_ga})` }))}
@@ -234,8 +259,11 @@ export default function CounterShiftPage({ currentUser }) {
                 <InputNumber
                   style={{ width: 160 }}
                   step={100000}
+                  min={0}
                   value={tienDauCa}
                   onChange={(v) => setTienDauCa(v || 0)}
+                  formatter={(v) => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, '.')}
+                  parser={(v) => Number((v || '').replace(/\./g, ''))}
                 />
                 <Button type="primary" icon={<UnlockOutlined />} onClick={handleOpenShift}>
                   Mở ca bán vé mới
@@ -247,12 +275,12 @@ export default function CounterShiftPage({ currentUser }) {
 
         <Col xs={24} lg={12}>
           <Card title="Soát vé lên tàu (UC15 / T12)" style={{ marginBottom: 16 }}>
-            <Space style={{ width: '100%' }}>
+            <Space wrap style={{ width: '100%' }}>
               <Input
                 placeholder="Nhập hoặc quét mã vé (VD: VE-SE1-001)"
                 value={checkinCode}
                 onChange={(e) => setCheckinCode(e.target.value)}
-                style={{ width: 260 }}
+                style={{ width: 250 }}
               />
               <Button type="primary" icon={<CheckSquareOutlined />} onClick={handleCheckin}>
                 Xác nhận soát vé (DA_SOAT)
@@ -262,7 +290,7 @@ export default function CounterShiftPage({ currentUser }) {
 
           <Card title="Đổi chỗ / Đổi vé nguyên tử (UC14 / T11)">
             <Space direction="vertical" style={{ width: '100%' }}>
-              <Space style={{ width: '100%' }}>
+              <Space wrap style={{ width: '100%' }}>
                 <Input
                   placeholder="Tìm mã vé cần đổi (VD: VE-SE1-001)"
                   value={exchangeSearchCode}
@@ -278,6 +306,7 @@ export default function CounterShiftPage({ currentUser }) {
                 placeholder="Chọn vé cần đổi (DA_XUAT)"
                 value={exchangeTicketId}
                 onChange={setExchangeTicketId}
+                allowClear
                 options={tickets
                   .filter((t) => t.trang_thai === 'DA_XUAT')
                   .map((t) => ({
@@ -294,7 +323,7 @@ export default function CounterShiftPage({ currentUser }) {
                 onChange={setNewSeatId}
                 options={seatOptions}
               />
-              <Button type="primary" icon={<SwapOutlined />} onClick={handleExchange}>
+              <Button type="primary" icon={<SwapOutlined />} onClick={handleExchange} disabled={!exchangeTicketId}>
                 Thực hiện đổi vé (Transaction ACID)
               </Button>
             </Space>
@@ -304,22 +333,40 @@ export default function CounterShiftPage({ currentUser }) {
 
       <Card title="Lịch sử ca bán vé" style={{ marginTop: 16 }}>
         <Table
-          rowKey="id"
+          rowKey="ca_ban_ve_id"
           size="small"
           dataSource={shifts}
-          pagination={false}
+          pagination={{ pageSize: 10 }}
+          scroll={{ x: 860 }}
           columns={[
-            { title: 'Ca #', dataIndex: 'id', key: 'id' },
-            { title: 'Nhân viên', dataIndex: 'ten_nhan_vien', key: 'ten_nhan_vien' },
-            { title: 'Mở ca', dataIndex: 'mo_ca_luc', key: 'mo', render: formatDateTime },
-            { title: 'Đóng ca', dataIndex: 'dong_ca_luc', key: 'dong', render: formatDateTime },
-            { title: 'Tiền đầu ca', dataIndex: 'tien_dau_ca', key: 'dau', render: formatVnd },
-            { title: 'Kiểm đếm', dataIndex: 'tien_kiem_dem', key: 'kd', render: (v) => (v !== null ? formatVnd(v) : '—') },
-            { title: 'Chênh lệch', dataIndex: 'chenh_lech', key: 'cl', render: (v) => (v !== null ? formatVnd(v) : '—') },
+            { title: 'Ca #', dataIndex: 'ca_ban_ve_id', key: 'ca_ban_ve_id', className: 'nowrap-cell' },
+            { title: 'Nhân viên', dataIndex: 'ten_nhan_vien', key: 'ten_nhan_vien', className: 'nowrap-cell' },
+            { title: 'Ga', dataIndex: 'ma_ga', key: 'ma_ga', className: 'nowrap-cell' },
+            { title: 'Mở ca', dataIndex: 'mo_ca_luc', key: 'mo', render: formatDateTime, className: 'nowrap-cell' },
+            { title: 'Đóng ca', dataIndex: 'dong_ca_luc', key: 'dong', render: formatDateTime, className: 'nowrap-cell' },
+            { title: 'Tiền đầu ca', dataIndex: 'tien_dau_ca', key: 'dau', align: 'right', render: formatVnd, className: 'nowrap-cell' },
+            { title: 'Dự kiến', dataIndex: 'tien_mat_du_kien', key: 'dk', align: 'right', render: formatVnd, className: 'nowrap-cell' },
+            {
+              title: 'Kiểm đếm',
+              dataIndex: 'tien_kiem_dem',
+              key: 'kd',
+              align: 'right',
+              className: 'nowrap-cell',
+              render: (v) => (v !== null ? formatVnd(v) : '—')
+            },
+            {
+              title: 'Chênh lệch',
+              dataIndex: 'chenh_lech',
+              key: 'cl',
+              align: 'right',
+              className: 'nowrap-cell',
+              render: (v) => (v !== null ? formatVnd(v) : '—')
+            },
             {
               title: 'Trạng thái',
               dataIndex: 'trang_thai',
               key: 'st',
+              className: 'nowrap-cell',
               render: (v) => <Tag color={v === 'DANG_MO' ? 'green' : 'default'}>{v}</Tag>
             }
           ]}

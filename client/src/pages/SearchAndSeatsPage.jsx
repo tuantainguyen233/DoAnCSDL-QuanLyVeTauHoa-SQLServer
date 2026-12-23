@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
+  App,
   Badge,
   Button,
   Card,
@@ -18,8 +19,7 @@ import {
   Table,
   Tabs,
   Tag,
-  Typography,
-  message
+  Typography
 } from 'antd';
 import { ClockCircleOutlined, SearchOutlined, ShoppingCartOutlined, SwapOutlined, UserAddOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
@@ -30,6 +30,7 @@ import { formatDateTime, formatVnd } from '../utils/format';
 const { Title, Text } = Typography;
 
 export default function SearchAndSeatsPage({ currentUser, onHoldCreated }) {
+  const { message } = App.useApp();
   const navigate = useNavigate();
   const [stations, setStations] = useState([]);
   const [discountGroups, setDiscountGroups] = useState([]);
@@ -47,6 +48,8 @@ export default function SearchAndSeatsPage({ currentUser, onHoldCreated }) {
   const [cart, setCart] = useState([]);
   const [holding, setHolding] = useState(false);
   const [scheduleTrip, setScheduleTrip] = useState(null);
+  const [activeShift, setActiveShift] = useState(null);
+  const [shiftChecked, setShiftChecked] = useState(false);
   const [bookerForm] = Form.useForm();
 
   useEffect(() => {
@@ -57,6 +60,23 @@ export default function SearchAndSeatsPage({ currentUser, onHoldCreated }) {
       }
     });
   }, []);
+
+  // Lấy ca bán vé DANG_MO thực tế từ API cho nhân viên quầy A03 (không hardcode ca_ban_ve_id = 1)
+  useEffect(() => {
+    if (currentUser?.vai_tro === 'A03') {
+      apiService.getShifts({ trang_thai: 'DANG_MO' }).then((res) => {
+        if (res.success && Array.isArray(res.data)) {
+          setActiveShift(res.data[0] || null);
+        } else {
+          setActiveShift(null);
+        }
+        setShiftChecked(true);
+      });
+    } else {
+      setActiveShift(null);
+      setShiftChecked(true);
+    }
+  }, [currentUser?.id, currentUser?.vai_tro]);
 
   useEffect(() => {
     if (currentUser) {
@@ -145,7 +165,6 @@ export default function SearchAndSeatsPage({ currentUser, onHoldCreated }) {
     ]);
   };
 
-  // Thêm vé trẻ em < 6 tuổi đi kèm (không chiếm chỗ riêng)
   const handleAddInfantTicket = () => {
     if (cart.length >= 6) {
       message.warning('Mỗi đơn chỉ được đặt tối đa 6 vé (BR09)');
@@ -203,6 +222,10 @@ export default function SearchAndSeatsPage({ currentUser, onHoldCreated }) {
       message.warning('Vui lòng chọn ít nhất 1 chỗ ngồi');
       return;
     }
+    if (currentUser?.vai_tro === 'A03' && !activeShift?.ca_ban_ve_id) {
+      message.warning('Bạn chưa mở ca bán vé. Vui lòng vào mục "4. Quầy & Ca" để mở ca trước khi đặt vé tại quầy.');
+      return;
+    }
     try {
       const values = await bookerForm.validateFields();
       setHolding(true);
@@ -211,7 +234,7 @@ export default function SearchAndSeatsPage({ currentUser, onHoldCreated }) {
         ga_di_id: gaDiId,
         ga_den_id: gaDenId,
         nguoi_dat_id: currentUser?.vai_tro === 'A04' ? currentUser.id : null,
-        ca_ban_ve_id: currentUser?.vai_tro === 'A03' ? 1 : null,
+        ca_ban_ve_id: currentUser?.vai_tro === 'A03' ? activeShift.ca_ban_ve_id : null,
         ho_ten_nguoi_dat: values.ho_ten_nguoi_dat,
         sdt_lien_he: values.sdt_lien_he,
         email: values.email,
@@ -219,8 +242,7 @@ export default function SearchAndSeatsPage({ currentUser, onHoldCreated }) {
         items: cart
       });
       if (!res.success) {
-        message.error(`${res.error_code}: ${res.message}`);
-        // Tải lại sơ đồ ghế nếu có tranh chấp đồng thời
+        message.error(`${res.code || res.error_code}: ${res.message}`);
         await handleSelectTrip(selectedTrip);
         return;
       }
@@ -232,20 +254,40 @@ export default function SearchAndSeatsPage({ currentUser, onHoldCreated }) {
     }
   };
 
+  const formatStationOption = (s) => {
+    const hasKm = s.km_mac_dinh !== undefined && s.km_mac_dinh !== null;
+    return hasKm ? `${s.ten_ga} (${s.ma_ga}) – ${s.km_mac_dinh} km` : `${s.ten_ga} (${s.ma_ga})`;
+  };
+
   const selectedSeatIds = cart.filter((i) => i.cho_ngoi_id !== null).map((i) => i.cho_ngoi_id);
 
   return (
     <div>
       <Title level={4} style={{ marginTop: 0 }}>
-        1. Tìm chuyến tàu & Sơ đồ chỗ ngồi động theo chặng
+        1. Tìm chuyến tàu &amp; Sơ đồ chỗ ngồi động theo chặng
       </Title>
+
+      {currentUser?.vai_tro === 'A03' && shiftChecked && !activeShift && (
+        <Alert
+          type="warning"
+          showIcon
+          style={{ marginBottom: 16 }}
+          message="Nhân viên quầy chưa có ca bán vé đang mở (DANG_MO)"
+          description="Bạn cần mở ca bán vé trước khi đặt giữ chỗ kênh TAI_QUAY."
+          action={
+            <Button size="small" type="primary" onClick={() => navigate('/counter')}>
+              Mở ca ngay
+            </Button>
+          }
+        />
+      )}
 
       <Alert
         type="info"
         showIcon
         style={{ marginBottom: 16 }}
-        message="Gợi ý kiểm thử nối chặng khớp Database mẫu (00_shared_dev_setup.sql)"
-        description="Trên tàu SE1, Toa 2 (TOA-BnL-01) – Giường 01 đã bán cho 2 vé nối chặng: VE-SE1-001 (Hà Nội → Đà Nẵng) và VE-SE1-002 (Đà Nẵng → Sài Gòn). Bạn có thể thử chọn giường 02/04/05/06 hoặc kiểm tra giường 01 bị khóa ĐỎ khi tìm Hà Nội → Sài Gòn!"
+        message="Gợi ý kiểm thử nối chặng khớp dữ liệu mẫu SQL Server"
+        description="Trên tàu SE1, Toa 2 (TOA-BnL-01) – Giường 01 đã bán cho 2 vé nối chặng: VE-SE1-001 (Hà Nội → Đà Nẵng) và VE-SE1-002 (Đà Nẵng → Sài Gòn). Bạn có thể chọn giường 02/04/05/06 hoặc kiểm tra giường 01 bị khóa ĐỎ khi tìm Hà Nội → Sài Gòn."
       />
 
       <Card style={{ marginBottom: 16 }}>
@@ -258,7 +300,7 @@ export default function SearchAndSeatsPage({ currentUser, onHoldCreated }) {
               onChange={setGaDiId}
               showSearch
               optionFilterProp="label"
-              options={stations.map((s) => ({ value: s.id, label: `${s.ten_ga} (${s.ma_ga}) – ${s.km_mac_dinh} km` }))}
+              options={stations.map((s) => ({ value: s.id, label: formatStationOption(s) }))}
             />
           </Col>
           <Col xs={24} md={1} style={{ textAlign: 'center' }}>
@@ -279,7 +321,7 @@ export default function SearchAndSeatsPage({ currentUser, onHoldCreated }) {
               onChange={setGaDenId}
               showSearch
               optionFilterProp="label"
-              options={stations.map((s) => ({ value: s.id, label: `${s.ten_ga} (${s.ma_ga}) – ${s.km_mac_dinh} km` }))}
+              options={stations.map((s) => ({ value: s.id, label: formatStationOption(s) }))}
             />
           </Col>
           <Col xs={24} md={4}>
@@ -377,7 +419,9 @@ export default function SearchAndSeatsPage({ currentUser, onHoldCreated }) {
                               {trip.gia_thap_nhat !== null && trip.gia_thap_nhat !== undefined ? (
                                 <>
                                   {' · Giá từ '}
-                                  <Text strong style={{ color: '#cf1322' }}>{formatVnd(trip.gia_thap_nhat)}</Text>
+                                  <Text strong className="nowrap-cell" style={{ color: '#cf1322' }}>
+                                    {formatVnd(trip.gia_thap_nhat)}
+                                  </Text>
                                 </>
                               ) : (
                                 <Text type="secondary"> · Bấm &quot;Chọn toa &amp; chỗ&quot; để xem giá từng hạng</Text>
@@ -445,9 +489,11 @@ export default function SearchAndSeatsPage({ currentUser, onHoldCreated }) {
               </Button>
             }
           >
-            {estimatedCart.items.length === 0 ? (
+            {estimatedCart.items.length === 0 && (
               <Empty description="Bấm vào ghế màu xanh trên sơ đồ để thêm vé" />
-            ) : (
+            )}
+
+            {estimatedCart.items.length > 0 && (
               <>
                 <List
                   size="small"
@@ -467,11 +513,11 @@ export default function SearchAndSeatsPage({ currentUser, onHoldCreated }) {
                       ]}
                     >
                       <div style={{ width: '100%' }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
                           <Text strong>
                             {item.ten_toa} – Chỗ {item.so_cho}
                           </Text>
-                          <Text strong style={{ color: '#cf1322' }}>
+                          <Text strong className="nowrap-cell" style={{ color: '#cf1322' }}>
                             {formatVnd(item.gia_du_tinh)}
                           </Text>
                         </div>
@@ -530,38 +576,41 @@ export default function SearchAndSeatsPage({ currentUser, onHoldCreated }) {
                 />
 
                 <Divider style={{ margin: '12px 0' }} />
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 12 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
                   <Text strong>Tạm tính:</Text>
-                  <Title level={4} style={{ margin: 0, color: '#cf1322' }}>
+                  <Title level={4} className="nowrap-cell" style={{ margin: 0, color: '#cf1322' }}>
                     {formatVnd(estimatedCart.total)}
                   </Title>
                 </div>
-
-                <Form form={bookerForm} layout="vertical" size="small">
-                  <Form.Item
-                    label="Họ tên người đặt"
-                    name="ho_ten_nguoi_dat"
-                    rules={[{ required: true, message: 'Nhập họ tên người đặt' }]}
-                  >
-                    <Input placeholder="Nguyễn Văn A" />
-                  </Form.Item>
-                  <Form.Item
-                    label="SĐT liên hệ"
-                    name="sdt_lien_he"
-                    rules={[{ required: true, pattern: /^0\d{9}$/, message: 'Nhập SĐT 10 số bắt đầu bằng 0' }]}
-                  >
-                    <Input placeholder="0987654321" />
-                  </Form.Item>
-                  <Form.Item label="Email nhận vé" name="email">
-                    <Input placeholder="email@example.com" />
-                  </Form.Item>
-                </Form>
-
-                <Button type="primary" size="large" block loading={holding} onClick={handleHoldSeats}>
-                  Giữ chỗ 10 phút &amp; Sang thanh toán
-                </Button>
               </>
             )}
+
+            {/* Luôn gắn bookerForm vào DOM để không phát sinh cảnh báo useForm chưa kết nối */}
+            <div style={{ display: estimatedCart.items.length > 0 ? 'block' : 'none' }}>
+              <Form form={bookerForm} layout="vertical" size="small">
+                <Form.Item
+                  label="Họ tên người đặt"
+                  name="ho_ten_nguoi_dat"
+                  rules={[{ required: true, message: 'Nhập họ tên người đặt' }]}
+                >
+                  <Input placeholder="Nguyễn Văn A" />
+                </Form.Item>
+                <Form.Item
+                  label="SĐT liên hệ"
+                  name="sdt_lien_he"
+                  rules={[{ required: true, pattern: /^0\d{9}$/, message: 'Nhập SĐT 10 số bắt đầu bằng 0' }]}
+                >
+                  <Input placeholder="0987654321" />
+                </Form.Item>
+                <Form.Item label="Email nhận vé" name="email">
+                  <Input placeholder="email@example.com" />
+                </Form.Item>
+              </Form>
+
+              <Button type="primary" size="large" block loading={holding} onClick={handleHoldSeats}>
+                Giữ chỗ 10 phút &amp; Sang thanh toán
+              </Button>
+            </div>
           </Card>
         </Col>
       </Row>

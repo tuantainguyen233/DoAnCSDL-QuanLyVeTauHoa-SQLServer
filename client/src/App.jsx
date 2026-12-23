@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Badge, Button, ConfigProvider, Layout, Menu, Space, Tag, Typography } from 'antd';
+import { App as AntdApp, Badge, Button, ConfigProvider, Layout, Menu, Space, Tag, Typography } from 'antd';
+import viVN from 'antd/locale/vi_VN';
 import {
   BarChartOutlined,
   CreditCardOutlined,
@@ -69,14 +70,14 @@ function AppShell() {
 
   const menuItems = currentUser
     ? [
-        { key: '/', icon: <SearchOutlined />, label: '1. Tìm chuyến & Ghế', roles: ['A01', 'A02', 'A03', 'A04'] },
+        { key: '/', icon: <SearchOutlined />, label: '1. Tìm chuyến', roles: ['A01', 'A02', 'A03', 'A04'] },
         {
           key: '/checkout',
           icon: <CreditCardOutlined />,
           roles: ['A03', 'A04'],
           label: (
             <Badge dot={Boolean(activeHold)}>
-              <span style={{ color: '#fff' }}>2. Giỏ vé & Thanh toán</span>
+              <span style={{ color: '#fff' }}>2. Thanh toán</span>
             </Badge>
           )
         },
@@ -84,9 +85,9 @@ function AppShell() {
           key: '/my-tickets',
           icon: <SolutionOutlined />,
           label: isStaff ? '3. Quản lý vé' : '3. Vé của tôi',
-          roles: ['A03', 'A04']
+          roles: ['A01', 'A03', 'A04']
         },
-        { key: '/counter', icon: <ShopOutlined />, label: '4. Quầy & Ca bán vé', roles: ['A03'] },
+        { key: '/counter', icon: <ShopOutlined />, label: '4. Quầy & Ca', roles: ['A03'] },
         { key: '/dashboard', icon: <BarChartOutlined />, label: '5. Dashboard', roles: ['A01', 'A02'] }
       ].filter((item) => item.roles.includes(role))
     : [
@@ -98,8 +99,8 @@ function AppShell() {
     <Layout style={{ minHeight: '100vh' }}>
       <Header className="app-header">
         <div className="app-brand">
-          <span>ĐSVN Demo – Nhóm 10 (75DCHT22)</span>
-          <Tag color={apiService.isMockMode() ? 'orange' : 'green'}>
+          <span>ĐSVN – Nhóm 10</span>
+          <Tag color={apiService.isMockMode() ? 'orange' : 'green'} style={{ marginInlineEnd: 0 }}>
             {apiService.isMockMode() ? 'MOCK JSON' : 'API THẬT'}
           </Tag>
         </div>
@@ -107,17 +108,20 @@ function AppShell() {
         <Menu
           theme="dark"
           mode="horizontal"
+          disabledOverflow
           selectedKeys={[location.pathname]}
           items={menuItems}
           onClick={({ key }) => navigate(key)}
-          style={{ flex: 1, minWidth: 0, marginLeft: 24, background: 'transparent' }}
+          className="app-nav-menu"
         />
 
-        <Space>
+        <Space size={8} className="app-user-bar">
           {currentUser ? (
             <>
-              <Tag color={ROLE_COLOR[currentUser.vai_tro] || 'default'}>{currentUser.vai_tro}</Tag>
-              <Text style={{ color: '#fff' }}>
+              <Tag color={ROLE_COLOR[currentUser.vai_tro] || 'default'} style={{ marginInlineEnd: 0 }}>
+                {currentUser.vai_tro}
+              </Tag>
+              <Text style={{ color: '#fff', whiteSpace: 'nowrap' }}>
                 {currentUser.ho_ten}
                 {currentUser.ga_cong_tac_id === 1 ? ' (Ga HN)' : currentUser.ga_cong_tac_id === 10 ? ' (Ga SG)' : ''}
               </Text>
@@ -189,10 +193,12 @@ function AppShell() {
 
 export default function App() {
   return (
-    <ConfigProvider theme={{ token: { colorPrimary: '#0050b3' } }}>
-      <BrowserRouter>
-        <AppShell />
-      </BrowserRouter>
+    <ConfigProvider locale={viVN} theme={{ token: { colorPrimary: '#0050b3' } }}>
+      <AntdApp>
+        <BrowserRouter>
+          <AppShell />
+        </BrowserRouter>
+      </AntdApp>
     </ConfigProvider>
   );
 }
